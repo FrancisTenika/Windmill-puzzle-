@@ -15,6 +15,9 @@
       this.scale = 1;
       this.offsetX = 0;
       this.offsetY = 0;
+      this.stageCanvas = document.createElement("canvas");
+      this.stageCtx = this.stageCanvas.getContext("2d");
+      this.staticLayersReady = false;
 
       // Ambient sky clouds in normalized coordinates
       this.clouds = [
@@ -29,14 +32,21 @@
     }
 
     resize() {
-      this.viewW = window.innerWidth;
-      this.viewH = window.innerHeight;
-      this.dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const nextW = window.innerWidth;
+      const nextH = window.innerHeight;
+      const nextDpr = Math.min(window.devicePixelRatio || 1, 2);
+      this.viewW = nextW;
+      this.viewH = nextH;
+      this.dpr = nextDpr;
 
-      this.canvas.width = Math.round(this.viewW * this.dpr);
-      this.canvas.height = Math.round(this.viewH * this.dpr);
-      this.canvas.style.width = this.viewW + "px";
-      this.canvas.style.height = this.viewH + "px";
+      const canvasWidth = Math.round(this.viewW * this.dpr);
+      const canvasHeight = Math.round(this.viewH * this.dpr);
+      if (this.canvas.width !== canvasWidth) this.canvas.width = canvasWidth;
+      if (this.canvas.height !== canvasHeight) this.canvas.height = canvasHeight;
+      const cssWidth = this.viewW + "px";
+      const cssHeight = this.viewH + "px";
+      if (this.canvas.style.width !== cssWidth) this.canvas.style.width = cssWidth;
+      if (this.canvas.style.height !== cssHeight) this.canvas.style.height = cssHeight;
 
       // Leave comfortable breathing room for top/bottom HUD on standard viewports
       const padX = this.viewW < 640 ? 6 : 18;
@@ -60,6 +70,15 @@
       this.scale = Math.min(availW / BW.WORLD_W, availH / BW.WORLD_H);
       this.offsetX = (this.viewW - BW.WORLD_W * this.scale) * 0.5;
       this.offsetY = padTop + (availH - BW.WORLD_H * this.scale) * 0.5;
+
+      if (!this.staticLayersReady) this._rebuildStaticLayers();
+    }
+
+    _rebuildStaticLayers() {
+      this.stageCanvas.width = BW.WORLD_W;
+      this.stageCanvas.height = BW.WORLD_H;
+      this.drawStageFrame(this.stageCtx);
+      this.staticLayersReady = true;
     }
 
     screenToWorld(sx, sy) {
@@ -83,7 +102,7 @@
       ctx.scale(this.scale, this.scale);
 
       // 2. Clean drafting workshop stage board
-      this.drawStageFrame(ctx);
+      ctx.drawImage(this.stageCanvas, 0, 0);
 
       // 3. Decorative & mechanical conduits (behind machines)
       for (const conduit of state.conduits) {
@@ -184,6 +203,26 @@
     drawBackdrop(ctx, time, gustBoost) {
       const w = this.viewW;
       const h = this.viewH;
+      this.drawBackdropBase(ctx);
+
+      // Drifting soft clouds remain animated above the cached sky and hills.
+      ctx.fillStyle = "rgba(255, 255, 255, 0.62)";
+      for (const c of this.clouds) {
+        const cx = ((c.x + time * c.spd * (1 + gustBoost * 1.4)) % 1.24 - 0.12) * w;
+        const cy = c.y * h;
+        const r = 34 * c.s;
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        ctx.arc(cx + r * 0.9, cy - r * 0.25, r * 0.85, 0, Math.PI * 2);
+        ctx.arc(cx + r * 1.85, cy + r * 0.05, r * 0.72, 0, Math.PI * 2);
+        ctx.arc(cx - r * 0.85, cy + r * 0.12, r * 0.66, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    drawBackdropBase(ctx) {
+      const w = this.viewW;
+      const h = this.viewH;
       const sky = ctx.createLinearGradient(0, 0, 0, h);
       sky.addColorStop(0, "#9ad1e3");
       sky.addColorStop(0.45, "#d8eef2");
@@ -201,20 +240,6 @@
       sunGrad.addColorStop(1, "rgba(255, 238, 178, 0)");
       ctx.fillStyle = sunGrad;
       ctx.fillRect(0, 0, w, h);
-
-      // Drifting soft clouds
-      ctx.fillStyle = "rgba(255, 255, 255, 0.62)";
-      for (const c of this.clouds) {
-        const cx = ((c.x + time * c.spd * (1 + gustBoost * 1.4)) % 1.24 - 0.12) * w;
-        const cy = c.y * h;
-        const r = 34 * c.s;
-        ctx.beginPath();
-        ctx.arc(cx, cy, r, 0, Math.PI * 2);
-        ctx.arc(cx + r * 0.9, cy - r * 0.25, r * 0.85, 0, Math.PI * 2);
-        ctx.arc(cx + r * 1.85, cy + r * 0.05, r * 0.72, 0, Math.PI * 2);
-        ctx.arc(cx - r * 0.85, cy + r * 0.12, r * 0.66, 0, Math.PI * 2);
-        ctx.fill();
-      }
 
       // Soft rolling hillside silhouette along the bottom
       ctx.fillStyle = "rgba(116, 170, 152, 0.22)";
