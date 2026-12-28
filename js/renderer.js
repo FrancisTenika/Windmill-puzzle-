@@ -154,6 +154,11 @@
         this.drawToasts(ctx, state.toasts);
       }
 
+      // 17c. Friendly on-canvas tutorial instructions for Level 1 only (never during title overlay)
+      if (state.isTutorial && ui.showTutorial) {
+        this.drawTutorialOverlay(ctx, state, time);
+      }
+
       // 18. Celebration confetti sparks (on level win)
       if (state.confetti && state.confetti.length > 0) {
         this.drawConfetti(ctx, state.confetti);
@@ -688,6 +693,137 @@
         ctx.fillStyle = "#ffffff";
         ctx.fillText(t.text, t.x, t.y + 0.5);
       }
+      ctx.restore();
+    }
+
+    drawTutorialOverlay(ctx, state, time) {
+      const w1 = state.windmills.find((w) => w.id === "w1");
+      const d1 = state.windmills.find((w) => w.id === "d1");
+      if (!w1 || !d1) return;
+
+      const aligned = d1.receivingWind && !d1.blockedWrongDir;
+      const pulse = 0.5 + 0.5 * Math.sin(time * 4.2);
+
+      const drawCard = (cx, cy, title, line1, line2, accent) => {
+        const w = 236;
+        const h = line2 ? 68 : 50;
+        const x = cx - w * 0.5;
+        const y = cy - h * 0.5;
+        ctx.save();
+        ctx.shadowColor = "rgba(34, 48, 60, 0.14)";
+        ctx.shadowBlur = 14;
+        ctx.shadowOffsetY = 4;
+        M.roundRectPath(ctx, x, y, w, h, 14);
+        ctx.fillStyle = "rgba(255, 252, 244, 0.95)";
+        ctx.fill();
+        ctx.shadowColor = "transparent";
+        ctx.strokeStyle = accent;
+        ctx.lineWidth = 2.2;
+        ctx.stroke();
+
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillStyle = accent;
+        ctx.font = "800 13px system-ui, sans-serif";
+        ctx.fillText(title, cx, y + 18);
+
+        ctx.fillStyle = "#334756";
+        ctx.font = "600 12px system-ui, sans-serif";
+        ctx.fillText(line1, cx, y + 38);
+
+        if (line2) {
+          ctx.fillStyle = "#5a6e7c";
+          ctx.font = "600 11.5px system-ui, sans-serif";
+          ctx.fillText(line2, cx, y + 55);
+        }
+        ctx.restore();
+      };
+
+      ctx.save();
+
+      // Top objective banner inside the open arena
+      if (state.objectiveText) {
+        const bannerText = aligned
+          ? "Great! Hold steady while the Dynamo charges to 100%"
+          : state.objectiveText;
+        ctx.font = "700 13.5px system-ui, sans-serif";
+        const tw = ctx.measureText(bannerText).width + 36;
+        const bx = BW.WORLD_W * 0.5 - tw * 0.5;
+        const by = 58;
+        ctx.shadowColor = "rgba(34, 48, 60, 0.08)";
+        ctx.shadowBlur = 10;
+        M.roundRectPath(ctx, bx, by, tw, 34, 17);
+        ctx.fillStyle = "rgba(255, 251, 241, 0.92)";
+        ctx.fill();
+        ctx.shadowColor = "transparent";
+        ctx.strokeStyle = aligned ? "#26a87b" : "rgba(23, 150, 164, 0.48)";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillStyle = aligned ? "#157353" : "#125c66";
+        ctx.fillText(bannerText, BW.WORLD_W * 0.5, by + 17.5);
+      }
+
+      if (!aligned) {
+        // Subtle pulsing curved arrow showing clockwise rotation toward ↓ DOWN (90°)
+        ctx.strokeStyle = `rgba(240, 162, 2, ${0.45 + pulse * 0.4})`;
+        ctx.lineWidth = 3.2;
+        ctx.setLineDash([7, 6]);
+        ctx.beginPath();
+        ctx.arc(w1.x, w1.y, w1.radius + 46, 0.08, Math.PI * 0.46);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Arrowhead pointing down at bottom of arc
+        const ax = w1.x + Math.cos(Math.PI * 0.46) * (w1.radius + 46);
+        const ay = w1.y + Math.sin(Math.PI * 0.46) * (w1.radius + 46);
+        ctx.fillStyle = `rgba(240, 162, 2, ${0.7 + pulse * 0.3})`;
+        ctx.beginPath();
+        ctx.moveTo(ax - 10, ay + 1);
+        ctx.lineTo(ax + 6, ay - 9);
+        ctx.lineTo(ax + 7, ay + 9);
+        ctx.closePath();
+        ctx.fill();
+
+        // Step 1 instruction card cleanly to the right of the windmill
+        drawCard(
+          910,
+          250,
+          "Step 1 · Rotate Windmill",
+          "Click it or drag the brass knob",
+          "Aim ↓ DOWN toward the Dynamo",
+          "#c98c32"
+        );
+
+        // Short subtle label pointing to the target machine
+        drawCard(
+          910,
+          505,
+          "Target · Dynamo Machine",
+          "Wait for wind at the top mouth",
+          "Reaches 100% to clear Level 1",
+          "#1796a4"
+        );
+      } else {
+        // Step 2: celebrate immediate wind flow!
+        drawCard(
+          910,
+          505,
+          "Step 2 · Charging Machine!",
+          "Wind path & direction match!",
+          `Charge: ${Math.round(d1.charge * 100)}%`,
+          "#26a87b"
+        );
+      }
+
+      // Tiny friendly label beneath the wind source blower
+      ctx.font = "700 11.5px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillStyle = "#4d6270";
+      ctx.fillText("Wind Source", state.emitters[0].x, state.emitters[0].y + 52);
+
       ctx.restore();
     }
 

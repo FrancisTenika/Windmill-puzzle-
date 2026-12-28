@@ -45,7 +45,9 @@
         onGust: () => this.triggerGust(),
         onReset: () => this.loadLevel(this.levelIndex),
         onNext: () => {
-          if (this.levelIndex < BW.LEVELS.length - 1) this.loadLevel(this.levelIndex + 1);
+          if (this.levelIndex < BW.LEVELS.length - 1 && this.isLevelUnlocked(this.levelIndex + 1)) {
+            this.loadLevel(this.levelIndex + 1);
+          }
         },
         onPrev: () => {
           if (this.levelIndex > 0) this.loadLevel(this.levelIndex - 1);
@@ -125,7 +127,9 @@
         if (this.levelIndex > 0) this.loadLevel(this.levelIndex - 1);
       });
       this.dom.btnNext.addEventListener("click", () => {
-        if (this.levelIndex < BW.LEVELS.length - 1) this.loadLevel(this.levelIndex + 1);
+        if (this.levelIndex < BW.LEVELS.length - 1 && this.isLevelUnlocked(this.levelIndex + 1)) {
+          this.loadLevel(this.levelIndex + 1);
+        }
       });
       this.dom.btnGust.addEventListener("click", () => {
         BW.Audio.unlock();
@@ -162,6 +166,13 @@
       }
     }
 
+    isLevelUnlocked(index) {
+      // Level 1 (tutorial) is ALWAYS unlocked; each subsequent level unlocks when the previous level is cleared
+      if (index === 0) return true;
+      const prevLevel = BW.LEVELS[index - 1];
+      return Boolean(prevLevel && this.progress[prevLevel.id] && this.progress[prevLevel.id].stars > 0);
+    }
+
     loadLevel(index, keepTitleMode = false) {
       this.levelIndex = M.clamp(index, 0, BW.LEVELS.length - 1);
       const def = BW.LEVELS[this.levelIndex];
@@ -170,6 +181,8 @@
         id: def.id,
         title: def.title,
         parTime: def.parTime || 20,
+        isTutorial: Boolean(def.isTutorial),
+        objectiveText: def.objectiveText || null,
         emitters: (def.emitters || []).map(E.createEmitter),
         windmills: (def.windmills || []).map(E.createWindmill),
         vanes: (def.vanes || []).map(E.createVane),
@@ -231,7 +244,8 @@
       this.dom.hudLevelNum.textContent = String(this.levelIndex + 1).padStart(2, "0");
       this.dom.hudLevelTitle.textContent = this.state.title;
       this.dom.btnPrev.disabled = this.levelIndex === 0;
-      this.dom.btnNext.disabled = this.levelIndex === BW.LEVELS.length - 1;
+      this.dom.btnNext.disabled =
+        this.levelIndex === BW.LEVELS.length - 1 || !this.isLevelUnlocked(this.levelIndex + 1);
     }
 
     _buildObjectivePips() {
@@ -326,18 +340,26 @@
       BW.LEVELS.forEach((lvl, idx) => {
         const saved = this.progress[lvl.id];
         const stars = saved ? saved.stars : 0;
+        const unlocked = this.isLevelUnlocked(idx);
         const btn = document.createElement("button");
-        btn.className = "level-tile" + (idx === this.levelIndex ? " current" : "") + (stars > 0 ? " done" : "");
-        const starStr = "★".repeat(stars) + "☆".repeat(3 - stars);
+        btn.className =
+          "level-tile" +
+          (idx === this.levelIndex ? " current" : "") +
+          (stars > 0 ? " done" : "") +
+          (!unlocked ? " locked" : "");
+        btn.disabled = !unlocked;
+        const badge = unlocked ? "★".repeat(stars) + "☆".repeat(3 - stars) : "LOCKED";
         btn.innerHTML = `
           <span class="tile-num">${String(lvl.id).padStart(2, "0")}</span>
           <span class="tile-name">${lvl.title}</span>
-          <span class="tile-stars">${starStr}</span>
+          <span class="tile-stars">${badge}</span>
         `;
-        btn.addEventListener("click", () => {
-          BW.Audio.unlock();
-          this.loadLevel(idx);
-        });
+        if (unlocked) {
+          btn.addEventListener("click", () => {
+            BW.Audio.unlock();
+            this.loadLevel(idx);
+          });
+        }
         grid.appendChild(btn);
       });
     }
@@ -674,6 +696,7 @@
           showHints: this.showHints,
           gustBoost: this.gustBoost,
           hasInteracted: this.hasInteracted,
+          showTutorial: this.mode === "playing" && !this.levelsOpen,
         },
         this.time
       );

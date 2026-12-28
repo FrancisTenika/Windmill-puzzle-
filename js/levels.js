@@ -14,50 +14,51 @@
 
   BW.LEVELS = [
     // ------------------------------------------------------------------
-    // LEVEL 1: First Turn — Wind direction, solid block & activation threshold
+    // LEVEL 1: First Turn — Open tutorial arena (1 windmill, 1 machine)
     // ------------------------------------------------------------------
     {
       id: 1,
       title: "First Turn",
-      parTime: 10,
+      parTime: 12,
+      isTutorial: true,
+      objectiveText: "Goal: Redirect wind into the Dynamo to activate it",
       emitters: [
-        { id: "e1", x: 145, y: 240, angleDeg: 0, width: 64, range: 900, strength: 1.05 },
+        { id: "e1", x: 175, y: 250, angleDeg: 0, width: 66, range: 900, strength: 1.08 },
       ],
       windmills: [
         {
           id: "w1",
-          x: 590,
-          y: 240,
-          radius: 52,
+          x: 600,
+          y: 250,
+          radius: 54,
           blades: 5,
           channel: "teal",
           canRedirect: true,
-          windAngleDeg: 0, // blocked by terracotta wall -> rotate to 90° (DOWN)
+          windAngleDeg: 0, // starts pointing RIGHT — 2 clicks or drag down to 90°!
           redirectRange: 640,
         },
         {
           id: "d1",
-          x: 590,
-          y: 500,
-          radius: 54,
+          x: 600,
+          y: 505,
+          radius: 56,
           blades: 5,
           channel: "teal",
           isGoal: true,
           intakeDeg: 90,
-          chargeTime: 1.25,
+          chargeTime: 1.2,
         },
       ],
       obstacles: [
-        { id: "o1", kind: "wall", x: 80, y: 592, w: 1040, h: 34, style: "wood" },
-        { id: "o2", kind: "wall", x: 80, y: 286, w: 100, h: 306, style: "slate" },
-        { id: "o3", kind: "wall", x: 830, y: 140, w: 46, h: 452, style: "terracotta" },
+        // Open sunlit tutorial floor — zero clutter, no blocking walls!
+        { id: "o1", kind: "wall", x: 90, y: 594, w: 1020, h: 30, style: "wood" },
       ],
       gears: [
-        { id: "gr1", x: 682, y: 538, radius: 28, teeth: 10, linkedWindmill: "d1", ratio: -1.1, tint: "brass" },
-        { id: "gr2", x: 500, y: 538, radius: 24, teeth: 8, linkedWindmill: "d1", ratio: 1.25, tint: "teal" },
+        { id: "gr1", x: 696, y: 540, radius: 26, teeth: 10, linkedWindmill: "d1", ratio: -1.1, tint: "brass" },
+        { id: "gr2", x: 504, y: 540, radius: 24, teeth: 8, linkedWindmill: "d1", ratio: 1.25, tint: "teal" },
       ],
       hints: [
-        { type: "windmill", id: "w1", x: 590, y: 240, angleDeg: 90 },
+        { type: "windmill", id: "w1", x: 600, y: 250, angleDeg: 90 },
       ],
     },
 
