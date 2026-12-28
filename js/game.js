@@ -147,7 +147,9 @@
           return;
         }
         if (this.levelIndex < BW.LEVELS.length - 1) {
-          this.loadLevel(this.levelIndex + 1);
+          if (this.isLevelUnlocked(this.levelIndex + 1)) {
+            this.loadLevel(this.levelIndex + 1);
+          }
         } else {
           this.openLevelsModal();
         }
@@ -172,14 +174,20 @@
     }
 
     isLevelUnlocked(index) {
-      // Level 1 (tutorial) is ALWAYS unlocked; each subsequent level unlocks when the previous level is cleared
+      if (!Number.isInteger(index) || index < 0 || index >= BW.LEVELS.length) return false;
       if (index === 0) return true;
-      const prevLevel = BW.LEVELS[index - 1];
-      return Boolean(prevLevel && this.progress[prevLevel.id] && this.progress[prevLevel.id].stars > 0);
+
+      // Require a continuous completion chain so stale or edited progress cannot skip levels.
+      for (let i = 0; i < index; i++) {
+        const completed = this.progress[BW.LEVELS[i].id];
+        if (!completed || completed.stars < 1) return false;
+      }
+      return true;
     }
 
     loadLevel(index, keepTitleMode = false) {
-      this.levelIndex = M.clamp(index, 0, BW.LEVELS.length - 1);
+      if (!Number.isInteger(index) || !this.isLevelUnlocked(index)) return false;
+      this.levelIndex = index;
       const def = BW.LEVELS[this.levelIndex];
 
       this.state = {
@@ -245,6 +253,7 @@
 
       // Immediate solve so frame 1 already shows wind beams
       this.windSolver.solve(this.state, 0);
+      return true;
     }
 
     _updateHudMeta() {
@@ -364,17 +373,29 @@
         const stars = saved ? saved.stars : 0;
         const unlocked = this.isLevelUnlocked(idx);
         const btn = document.createElement("button");
+        btn.type = "button";
         btn.className =
           "level-tile" +
           (idx === this.levelIndex ? " current" : "") +
           (stars > 0 ? " done" : "") +
           (!unlocked ? " locked" : "");
         btn.disabled = !unlocked;
+        if (!unlocked) {
+          btn.setAttribute(
+            "aria-label",
+            `Level ${lvl.id}, locked. Complete level ${lvl.id - 1} to unlock.`
+          );
+          btn.title = `Complete level ${lvl.id - 1} to unlock`;
+        }
         const badge = unlocked ? "★".repeat(stars) + "☆".repeat(3 - stars) : "LOCKED";
         btn.innerHTML = `
           <span class="tile-num">${String(lvl.id).padStart(2, "0")}</span>
           <span class="tile-name">${lvl.title}</span>
-          <span class="tile-stars">${badge}</span>
+          ${
+            unlocked
+              ? `<span class="tile-stars">${badge}</span>`
+              : `<span class="tile-lock"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="7" width="10" height="8" rx="1.5"/><path d="M5 7V5a3 3 0 0 1 6 0v2"/></svg><span>${badge}</span></span>`
+          }
         `;
         if (unlocked) {
           btn.addEventListener("click", () => {

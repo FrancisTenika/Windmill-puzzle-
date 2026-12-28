@@ -482,11 +482,25 @@ html, body {
   box-shadow: none;
 }
 
-.level-tile.locked .tile-stars {
+.tile-lock {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
   font-size: 9.5px;
   font-weight: 800;
   letter-spacing: 0.08em;
   color: #6c7d8a;
+}
+
+.tile-lock svg {
+  width: 13px;
+  height: 13px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .tile-num {
