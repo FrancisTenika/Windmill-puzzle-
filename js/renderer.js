@@ -973,6 +973,47 @@
         return;
       }
 
+      if (obs.kind === "rotating") {
+        const cx = obs.curX;
+        const cy = obs.curY;
+        ctx.strokeStyle = "rgba(201, 140, 50, 0.32)";
+        ctx.lineWidth = 3;
+        ctx.setLineDash([6, 7]);
+        ctx.beginPath();
+        ctx.arc(cx, cy, obs.pivotRadius, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(obs.angle);
+        ctx.shadowColor = "rgba(34, 48, 60, 0.24)";
+        ctx.shadowBlur = 10;
+        ctx.shadowOffsetY = 3;
+        const grad = ctx.createLinearGradient(-obs.length * 0.5, 0, obs.length * 0.5, 0);
+        grad.addColorStop(0, "#7b571a");
+        grad.addColorStop(0.5, "#f1c15a");
+        grad.addColorStop(1, "#7b571a");
+        M.roundRectPath(ctx, -obs.length * 0.5, -9, obs.length, 18, 9);
+        ctx.fillStyle = grad;
+        ctx.fill();
+        ctx.shadowColor = "transparent";
+        ctx.strokeStyle = "#5d4218";
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+        ctx.restore();
+
+        ctx.fillStyle = "#fff4d6";
+        ctx.strokeStyle = "#7b571a";
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(cx, cy, 10, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+        return;
+      }
+
       if (obs.kind === "grate") {
         // Solid to orbs, transparent to wind
         M.roundRectPath(ctx, obs.x, obs.y, obs.w, obs.h, 5);

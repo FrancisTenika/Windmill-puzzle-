@@ -177,6 +177,20 @@ html, body {
   transform: scale(1.04);
 }
 
+.time-pip {
+  min-width: 96px;
+  justify-content: center;
+  border-color: rgba(201, 140, 50, 0.38);
+  background: rgba(255, 248, 227, 0.96);
+  font-variant-numeric: tabular-nums;
+}
+
+.time-pip.time-warning {
+  border-color: rgba(229, 107, 79, 0.72);
+  background: rgba(255, 238, 232, 0.98);
+  color: #b44c38;
+}
+
 .obj-ring {
   width: 24px;
   height: 24px;

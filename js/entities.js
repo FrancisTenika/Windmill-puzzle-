@@ -148,6 +148,10 @@
       period: def.period || 4.0,
       phase: def.phase || 0,
       moveT: 0, // current 0..1 position along travel track
+      angle: M.degToRad(def.angleDeg || 0),
+      angularSpeed: M.degToRad(def.angularSpeedDeg || 0),
+      length: def.length || 150,
+      pivotRadius: def.pivotRadius || 42,
       passDir: def.passDir || "right", // for dampers
       flapOpen: 0, // visual animation 0..1
       flapTarget: 0,

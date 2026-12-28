@@ -225,6 +225,17 @@
             }
             continue;
           }
+          if (obs.kind === "rotating") {
+            const lx = Math.cos(obs.angle) * obs.length * 0.5;
+            const ly = Math.sin(obs.angle) * obs.length * 0.5;
+            const seg = [obs.curX - lx, obs.curY - ly, obs.curX + lx, obs.curY + ly];
+            const res = M.raySegmentIntersect(cx, cy, cdx, cdy, seg[0], seg[1], seg[2], seg[3], bestT);
+            if (res && res.t < bestT) {
+              bestT = res.t;
+              hit = { kind: "wall", res, obj: obs };
+            }
+            continue;
+          }
           if (obs.kind === "damper") {
             const segs = M.rectSegments(obs.x, obs.y, obs.w, obs.h);
             for (let s = 0; s < segs.length; s++) {
@@ -486,6 +497,26 @@
           const tHit = M.rayCircleIntersect(ox, oy, dx, dy, obs.curX, obs.curY, obs.radius, bestT);
           if (tHit !== null && tHit < bestT) {
             bestT = tHit;
+            status = "blocked";
+          }
+          continue;
+        }
+        if (obs.kind === "rotating") {
+          const lx = Math.cos(obs.angle) * obs.length * 0.5;
+          const ly = Math.sin(obs.angle) * obs.length * 0.5;
+          const res = M.raySegmentIntersect(
+            ox,
+            oy,
+            dx,
+            dy,
+            obs.curX - lx,
+            obs.curY - ly,
+            obs.curX + lx,
+            obs.curY + ly,
+            bestT
+          );
+          if (res && res.t < bestT) {
+            bestT = res.t;
             status = "blocked";
           }
           continue;

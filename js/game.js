@@ -141,6 +141,10 @@
 
       this.dom.btnWinReplay.addEventListener("click", () => this.loadLevel(this.levelIndex));
       this.dom.btnWinNext.addEventListener("click", () => {
+        if (this.mode === "timeout") {
+          this.loadLevel(this.levelIndex);
+          return;
+        }
         if (this.levelIndex < BW.LEVELS.length - 1) {
           this.loadLevel(this.levelIndex + 1);
         } else {
@@ -181,6 +185,7 @@
         id: def.id,
         title: def.title,
         parTime: def.parTime || 20,
+        timeLimit: def.timeLimit || null,
         isTutorial: Boolean(def.isTutorial),
         objectiveText: def.objectiveText || null,
         emitters: (def.emitters || []).map(E.createEmitter),
@@ -253,6 +258,15 @@
       container.innerHTML = "";
       this.objPips = [];
 
+      this.timeLimitEl = null;
+      if (this.state.timeLimit) {
+        const timer = document.createElement("div");
+        timer.className = "obj-pip time-pip";
+        timer.innerHTML = `<span class="obj-label">TIME · ${this.state.timeLimit}s</span>`;
+        container.appendChild(timer);
+        this.timeLimitEl = timer;
+      }
+
       const goals = this.state.windmills.filter((w) => w.isGoal);
       const r = 9;
       const circ = 2 * Math.PI * r;
@@ -285,6 +299,12 @@
     }
 
     _updateObjectivePips() {
+      if (this.timeLimitEl && this.state.timeLimit) {
+        const remaining = Math.max(0, this.state.timeLimit - this.levelTime);
+        this.timeLimitEl.querySelector(".obj-label").textContent =
+          `TIME · ${remaining.toFixed(remaining <= 5 ? 1 : 0)}s`;
+        this.timeLimitEl.classList.toggle("time-warning", remaining <= 10);
+      }
       for (const p of this.objPips) {
         const pct = Math.round(p.wm.charge * 100);
         const offset = p.circ * (1 - p.wm.charge);
@@ -423,12 +443,43 @@
       }, 520);
     }
 
+    _triggerTimeout() {
+      if (this.mode !== "playing") return;
+      this.mode = "timeout";
+      BW.Audio.playSwitch(false);
+      this.dom.winBadge.textContent = "Time Expired";
+      this.dom.winTitle.textContent = this.state.title;
+      this.dom.winTime.textContent = this.levelTime.toFixed(1) + "s";
+      this.dom.winGusts.textContent = String(this.gustsUsed);
+      this.dom.winStars.innerHTML = [1, 2, 3]
+        .map(() => `<span class="star-off">★</span>`)
+        .join("");
+      this.dom.btnWinNext.querySelector("span").textContent = "Retry";
+      this.dom.overlayWin.classList.remove("hidden");
+    }
+
     _stepPhysics(dt) {
       const s = this.state;
       if (!s) return;
 
       if (this.mode === "playing" && !this.levelsOpen) {
         this.levelTime += dt;
+        if (s.timeLimit && this.levelTime >= s.timeLimit) {
+          this._triggerTimeout();
+        }
+      }
+
+      // Move pistons and storm hazards; rotate timing barriers around their pivots.
+      for (const obs of s.obstacles) {
+        if (obs.kind === "moving" || obs.kind === "hazard") {
+          obs.phase += (2 * Math.PI / obs.period) * dt;
+          const travel = 0.5 - 0.5 * Math.cos(obs.phase);
+          obs.curX = obs.x + obs.moveDx * travel;
+          obs.curY = obs.y + obs.moveDy * travel;
+        }
+        if (obs.kind === "rotating") {
+          obs.angle += obs.angularSpeed * dt;
+        }
       }
 
       // Decay gust burst & cooldown
