@@ -40,11 +40,22 @@
 
       // Leave comfortable breathing room for top/bottom HUD on standard viewports
       const padX = this.viewW < 640 ? 6 : 18;
-      const padTop = this.viewH < 560 ? 48 : 54;
       const padBot = this.viewH < 560 ? 18 : 34;
+      const compactHudTop = this.viewW <= 420
+        ? (this.viewH <= 420 ? 132 : 152)
+        : this.viewW <= 1344 ? 112 : null;
+      const requestedPadTop = compactHudTop || (this.viewH < 560 ? 48 : 54);
+      const minStageTop = this.viewH - padBot - 200;
+      const minHudTop = this.viewW <= 420 && this.viewH <= 420 ? 132 : 40;
+      const padTop = this.viewW <= 1344 && this.viewH < 560
+        ? Math.min(requestedPadTop, Math.max(minHudTop, minStageTop))
+        : requestedPadTop;
 
       const availW = Math.max(200, this.viewW - padX * 2);
-      const availH = Math.max(200, this.viewH - padTop - padBot);
+      const minStageHeight = this.viewW <= 420 && this.viewH <= 420
+        ? Math.max(100, this.viewH - padTop - padBot)
+        : 200;
+      const availH = Math.max(minStageHeight, this.viewH - padTop - padBot);
 
       this.scale = Math.min(availW / BW.WORLD_W, availH / BW.WORLD_H);
       this.offsetX = (this.viewW - BW.WORLD_W * this.scale) * 0.5;

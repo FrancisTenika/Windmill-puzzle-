@@ -288,13 +288,11 @@
       this._updateScoreDisplay();
 
       this.timeLimitEl = null;
-      if (this.state.timeLimit) {
-        const timer = document.createElement("div");
-        timer.className = "obj-pip time-pip";
-        timer.innerHTML = `<span class="obj-label">TIME · ${this.state.timeLimit}s</span>`;
-        container.appendChild(timer);
-        this.timeLimitEl = timer;
-      }
+      const timer = document.createElement("div");
+      timer.className = "obj-pip time-pip";
+      timer.innerHTML = `<span class="obj-label"></span>`;
+      container.appendChild(timer);
+      this.timeLimitEl = timer;
 
       const goals = this.state.windmills.filter((w) => w.isGoal);
       const r = 9;
@@ -303,7 +301,8 @@
       goals.forEach((wm, idx) => {
         const ch = BW.CHANNELS[wm.channel] || BW.CHANNELS.teal;
         const pip = document.createElement("div");
-        pip.className = "obj-pip";
+        pip.className = "obj-pip machine-pip remaining";
+        pip.setAttribute("aria-label", `Dynamo D${idx + 1} remaining`);
         pip.innerHTML = `
           <div class="obj-ring">
             <svg viewBox="0 0 24 24" width="24" height="24">
@@ -325,14 +324,23 @@
           idx: idx + 1,
         });
       });
+      this._updateObjectivePips();
     }
 
     _updateObjectivePips() {
-      if (this.timeLimitEl && this.state.timeLimit) {
-        const remaining = Math.max(0, this.state.timeLimit - this.levelTime);
+      if (this.timeLimitEl) {
+        const countdown = Boolean(this.state.timeLimit);
+        const seconds = countdown
+          ? Math.max(0, this.state.timeLimit - this.levelTime)
+          : this.levelTime;
+        const timeText = this._formatClock(seconds, countdown);
         this.timeLimitEl.querySelector(".obj-label").textContent =
-          `TIME · ${remaining.toFixed(remaining <= 5 ? 1 : 0)}s`;
-        this.timeLimitEl.classList.toggle("time-warning", remaining <= 10);
+          `${countdown ? "LEFT" : "TIME"} · ${timeText}`;
+        this.timeLimitEl.classList.toggle("time-warning", countdown && seconds <= 10);
+        this.timeLimitEl.setAttribute(
+          "aria-label",
+          countdown ? `${timeText} remaining` : `Elapsed time ${timeText}`
+        );
       }
       for (const p of this.objPips) {
         const pct = Math.round(p.wm.charge * 100);
@@ -341,8 +349,26 @@
         const full = p.wm.charge >= 1;
         p.arc.setAttribute("stroke", full ? "#26a87b" : p.color);
         p.el.classList.toggle("charged", full);
-        p.label.textContent = full ? `D${p.idx} · OK` : `D${p.idx} · ${pct}%`;
+        p.el.classList.toggle("activated", full);
+        p.el.classList.toggle("remaining", !full);
+        p.el.classList.toggle("charging", !full && p.wm.active);
+        p.el.setAttribute(
+          "aria-label",
+          full
+            ? `Dynamo D${p.idx} activated`
+            : `Dynamo D${p.idx} remaining, ${pct}% charged`
+        );
+        p.label.textContent = full
+          ? `D${p.idx} · ACTIVE`
+          : `D${p.idx} · ${p.wm.active ? "CHARGING" : "WAITING"}`;
       }
+    }
+
+    _formatClock(seconds, roundUp = false) {
+      const total = Math.max(0, roundUp ? Math.ceil(seconds) : Math.floor(seconds));
+      const minutes = Math.floor(total / 60);
+      const remainder = total % 60;
+      return `${String(minutes).padStart(2, "0")}:${String(remainder).padStart(2, "0")}`;
     }
 
     _updateScoreDisplay() {
