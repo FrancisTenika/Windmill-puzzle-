@@ -210,9 +210,21 @@
         let bestT = distLeft;
         let hit = null;
 
-        // 1. Solid walls & one-way dampers
+        // 1. Solid walls, moving pistons, storm hazards & one-way dampers
         for (const obs of state.obstacles) {
           if (obs.kind === "grate") continue;
+          if (obs.kind === "hazard") {
+            const tHit = M.rayCircleIntersect(cx, cy, cdx, cdy, obs.curX, obs.curY, obs.radius, bestT);
+            if (tHit !== null && tHit < bestT) {
+              const hx = cx + cdx * tHit;
+              const hy = cy + cdy * tHit;
+              const nx = (hx - obs.curX) / (obs.radius || 1);
+              const ny = (hy - obs.curY) / (obs.radius || 1);
+              bestT = tHit;
+              hit = { kind: "hazard", res: { t: tHit, x: hx, y: hy, nx, ny }, obj: obs };
+            }
+            continue;
+          }
           if (obs.kind === "damper") {
             const segs = M.rectSegments(obs.x, obs.y, obs.w, obs.h);
             for (let s = 0; s < segs.length; s++) {
@@ -232,13 +244,15 @@
             continue;
           }
 
-          const segs = M.rectSegments(obs.x, obs.y, obs.w, obs.h);
+          const oxRect = obs.kind === "moving" ? obs.curX : obs.x;
+          const oyRect = obs.kind === "moving" ? obs.curY : obs.y;
+          const segs = M.rectSegments(oxRect, oyRect, obs.w, obs.h);
           for (let s = 0; s < segs.length; s++) {
             const e = segs[s];
             const res = M.raySegmentIntersect(cx, cy, cdx, cdy, e[0], e[1], e[2], e[3], bestT);
             if (res && res.t < bestT) {
               bestT = res.t;
-              hit = { kind: "wall", res, obj: obs };
+              hit = { kind: obs.kind === "moving" ? "moving" : "wall", res, obj: obs };
             }
           }
         }
@@ -468,7 +482,17 @@
 
       for (const obs of state.obstacles) {
         if (obs.kind === "grate") continue;
-        const segs = M.rectSegments(obs.x, obs.y, obs.w, obs.h);
+        if (obs.kind === "hazard") {
+          const tHit = M.rayCircleIntersect(ox, oy, dx, dy, obs.curX, obs.curY, obs.radius, bestT);
+          if (tHit !== null && tHit < bestT) {
+            bestT = tHit;
+            status = "blocked";
+          }
+          continue;
+        }
+        const oxRect = obs.kind === "moving" ? obs.curX : obs.x;
+        const oyRect = obs.kind === "moving" ? obs.curY : obs.y;
+        const segs = M.rectSegments(oxRect, oyRect, obs.w, obs.h);
         for (let s = 0; s < segs.length; s++) {
           const e = segs[s];
           const res = M.raySegmentIntersect(ox, oy, dx, dy, e[0], e[1], e[2], e[3], bestT);

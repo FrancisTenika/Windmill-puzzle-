@@ -829,6 +829,150 @@
 
     drawObstacle(ctx, obs, time) {
       ctx.save();
+      if (obs.kind === "hazard") {
+        // Swirling turbulence vortex hazard that interrupts wind paths!
+        const hx = obs.curX;
+        const hy = obs.curY;
+        const hr = obs.radius;
+
+        // If moving hazard, draw subtle dotted travel path
+        if (obs.moveDx !== 0 || obs.moveDy !== 0) {
+          ctx.strokeStyle = "rgba(229, 107, 79, 0.28)";
+          ctx.lineWidth = 3;
+          ctx.setLineDash([6, 8]);
+          ctx.beginPath();
+          ctx.moveTo(obs.x, obs.y);
+          ctx.lineTo(obs.x + obs.moveDx, obs.y + obs.moveDy);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+
+        // Outer pulsing coral storm aura
+        const aura = ctx.createRadialGradient(hx, hy, hr * 0.2, hx, hy, hr * 1.15);
+        aura.addColorStop(0, "rgba(182, 58, 92, 0.42)");
+        aura.addColorStop(0.65, "rgba(229, 107, 79, 0.24)");
+        aura.addColorStop(1, "rgba(229, 107, 79, 0)");
+        ctx.fillStyle = aura;
+        ctx.beginPath();
+        ctx.arc(hx, hy, hr * 1.15, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Spinning dashed hazard ring
+        ctx.save();
+        ctx.translate(hx, hy);
+        ctx.rotate(time * 2.1);
+        ctx.strokeStyle = "rgba(209, 64, 58, 0.85)";
+        ctx.lineWidth = 3;
+        ctx.setLineDash([10, 7]);
+        ctx.beginPath();
+        ctx.arc(0, 0, hr * 0.88, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Inner counter-spinning vortex spiral arms
+        ctx.rotate(-time * 4.4);
+        ctx.strokeStyle = "rgba(255, 224, 214, 0.82)";
+        ctx.lineWidth = 2.6;
+        ctx.lineCap = "round";
+        for (let i = 0; i < 3; i++) {
+          ctx.save();
+          ctx.rotate((i * Math.PI * 2) / 3);
+          ctx.beginPath();
+          ctx.arc(hr * 0.22, 0, hr * 0.34, 0, Math.PI * 1.1);
+          ctx.stroke();
+          ctx.restore();
+        }
+        ctx.restore();
+
+        // Center storm core badge
+        ctx.fillStyle = "#c0392b";
+        ctx.strokeStyle = "#fff5f2";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(hx, hy, 12, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // Crisp lightning/warning slash glyph
+        ctx.fillStyle = "#ffeaa7";
+        ctx.beginPath();
+        ctx.moveTo(hx + 1, hy - 7);
+        ctx.lineTo(hx - 4, hy + 1);
+        ctx.lineTo(hx, hy + 1);
+        ctx.lineTo(hx - 1, hy + 7);
+        ctx.lineTo(hx + 4, hy - 1);
+        ctx.lineTo(hx, hy - 1);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.restore();
+        return;
+      }
+
+      if (obs.kind === "moving") {
+        // Brass rail track showing full moving obstacle travel span
+        ctx.strokeStyle = "rgba(62, 74, 84, 0.24)";
+        ctx.lineWidth = 8;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.moveTo(obs.x + obs.w * 0.5, obs.y + obs.h * 0.5);
+        ctx.lineTo(obs.x + obs.moveDx + obs.w * 0.5, obs.y + obs.moveDy + obs.h * 0.5);
+        ctx.stroke();
+        ctx.strokeStyle = "rgba(238, 160, 28, 0.45)";
+        ctx.lineWidth = 2.4;
+        ctx.setLineDash([7, 7]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        const x = obs.curX;
+        const y = obs.curY;
+        ctx.shadowColor = "rgba(34, 48, 60, 0.22)";
+        ctx.shadowBlur = 12;
+        ctx.shadowOffsetY = 4;
+
+        const pGrad = ctx.createLinearGradient(x, y, x + obs.w, y);
+        pGrad.addColorStop(0, "#4c5c69");
+        pGrad.addColorStop(0.5, "#6b7e8c");
+        pGrad.addColorStop(1, "#3b4954");
+        M.roundRectPath(ctx, x, y, obs.w, obs.h, 7);
+        ctx.fillStyle = pGrad;
+        ctx.fill();
+        ctx.shadowColor = "transparent";
+
+        // Amber/slate hazard stripes clipped inside moving piston
+        ctx.save();
+        M.roundRectPath(ctx, x + 3, y + 3, obs.w - 6, obs.h - 6, 5);
+        ctx.clip();
+        ctx.fillStyle = "#eea01c";
+        for (let sy = y - 24; sy < y + obs.h + 24; sy += 26) {
+          ctx.beginPath();
+          ctx.moveTo(x, sy);
+          ctx.lineTo(x + obs.w, sy + 13);
+          ctx.lineTo(x + obs.w, sy + 23);
+          ctx.lineTo(x, sy + 10);
+          ctx.closePath();
+          ctx.fill();
+        }
+        ctx.restore();
+
+        M.roundRectPath(ctx, x, y, obs.w, obs.h, 7);
+        ctx.strokeStyle = "#26323c";
+        ctx.lineWidth = 2.4;
+        ctx.stroke();
+
+        // Center brass rivet
+        ctx.fillStyle = "#ffefc4";
+        ctx.strokeStyle = "#6e4714";
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(x + obs.w * 0.5, y + obs.h * 0.5, 5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.restore();
+        return;
+      }
+
       if (obs.kind === "grate") {
         // Solid to orbs, transparent to wind
         M.roundRectPath(ctx, obs.x, obs.y, obs.w, obs.h, 5);

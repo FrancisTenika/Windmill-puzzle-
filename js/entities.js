@@ -131,14 +131,23 @@
   }
 
   function createObstacle(def) {
+    const kind = def.kind || "wall"; // 'wall' | 'grate' | 'damper' | 'moving' | 'hazard'
     return {
       id: def.id,
       type: "obstacle",
-      kind: def.kind || "wall", // 'wall' | 'grate' | 'damper'
+      kind,
       x: def.x,
       y: def.y,
-      w: def.w,
-      h: def.h,
+      w: def.w || 0,
+      h: def.h || 0,
+      curX: def.x,
+      curY: def.y,
+      radius: def.radius || 44, // for circular storm/vortex hazards
+      moveDx: def.moveDx || 0,
+      moveDy: def.moveDy || 0,
+      period: def.period || 4.0,
+      phase: def.phase || 0,
+      moveT: 0, // current 0..1 position along travel track
       passDir: def.passDir || "right", // for dampers
       flapOpen: 0, // visual animation 0..1
       flapTarget: 0,
