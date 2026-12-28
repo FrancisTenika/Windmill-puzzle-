@@ -293,6 +293,7 @@
 
       this.dom.overlayWin.classList.add("hidden");
       this.dom.overlayPause.classList.add("hidden");
+      this.dom.btnWinReplay.classList.remove("hidden");
       if (this.dom.winCard) this.dom.winCard.classList.remove("final-win");
       this.closeLevelsModal();
 
@@ -590,26 +591,29 @@
       if (this.mode !== "playing") return;
       this.mode = "timeout";
       BW.Audio.playSwitch(false);
-      this.dom.winBadge.textContent = "Time Expired";
-      this.dom.winTitle.textContent = this.state.title;
+      BW.Audio.updateWind(0, 0);
+      this.dom.winBadge.textContent = "Game Over";
+      this.dom.winTitle.textContent = "Time ran out";
       this.dom.winTime.textContent = this.levelTime.toFixed(1) + "s";
       this.dom.winGusts.textContent = String(this.gustsUsed);
       this.dom.winScore.textContent = this.levelScore.toLocaleString();
       this.dom.winStars.innerHTML = [1, 2, 3]
         .map(() => `<span class="star-off">★</span>`)
         .join("");
-      this.dom.btnWinNext.querySelector("span").textContent = "Retry";
+      this.dom.btnWinReplay.classList.add("hidden");
+      this.dom.btnWinNext.querySelector("span").textContent = "Restart Level";
       this.dom.overlayWin.classList.remove("hidden");
     }
 
     _stepPhysics(dt) {
       const s = this.state;
-      if (!s || this.mode === "paused") return;
+      if (!s || this.mode === "paused" || this.mode === "timeout") return;
 
       if (this.mode === "playing" && !this.levelsOpen) {
         this.levelTime += dt;
         if (s.timeLimit && this.levelTime >= s.timeLimit) {
           this._triggerTimeout();
+          return;
         }
       }
 
