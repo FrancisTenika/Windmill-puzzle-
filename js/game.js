@@ -451,15 +451,14 @@
         }
       }
 
-      // 4. Update rolling brass orbs & pressure pads
+      // 4. Update rolling brass orbs & pressure pads using shared BW.PHYSICS constants
+      const P = BW.PHYSICS;
       for (const orb of s.orbs) {
-        // Apply gravity & wind push
-        orb.vy += 880 * dt;
-        orb.vx += orb.windFx * 1.15 * dt;
-        orb.vy += orb.windFy * 0.55 * dt;
+        orb.vy += P.GRAVITY * dt;
+        orb.vx += orb.windFx * P.ORB_WIND_ACCEL * dt;
+        orb.vy += orb.windFy * (P.ORB_WIND_ACCEL * 0.48) * dt;
 
-        // Air/rolling damping
-        orb.vx *= Math.exp((orb.grounded ? -1.15 : -0.3) * dt);
+        orb.vx *= Math.exp((orb.grounded ? -P.ORB_GROUND_DRAG : -P.ORB_AIR_DRAG) * dt);
         orb.vy *= Math.exp(-0.22 * dt);
 
         orb.x += orb.vx * dt;

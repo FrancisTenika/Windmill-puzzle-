@@ -95,6 +95,7 @@
       for (const wm of state.windmills) {
         wm.torqueInput = 0;
         wm.windHitCount = 0;
+        wm.incomingStrength = 0;
         wm.receivingWind = false;
         wm.blockedWrongDir = false;
       }
@@ -111,13 +112,14 @@
         v._hitThisTick = false;
       }
 
+      const P = BW.PHYSICS;
       const worldBounds = M.rectSegments(-20, -20, BW.WORLD_W + 40, BW.WORLD_H + 40);
-      const boostMult = 1 + gustBoost * 0.8;
+      const boostMult = 1 + gustBoost * P.GUST_STRENGTH_BONUS;
 
       // Wave 0: Source emitters & active mechanical boosters
       for (const emitter of state.emitters) {
         const effectiveStrength = emitter.isBooster ? emitter.spool * emitter.strength : emitter.strength;
-        if (effectiveStrength < 0.08) continue;
+        if (effectiveStrength < P.MIN_RAY_STRENGTH) continue;
 
         this._emitBundle(
           emitter.x,
@@ -137,9 +139,9 @@
         );
       }
 
-      // Waves 1..6: Propagate wind through rotating Redirector Windmills!
+      // Waves 1..N: Propagate wind through rotating Redirector Windmills!
       const emittedWindmills = new Set();
-      for (let wave = 0; wave < 6; wave++) {
+      for (let wave = 0; wave < P.MAX_PROPAGATION_WAVES; wave++) {
         let anyEmitted = false;
         for (const wm of state.windmills) {
           if (!wm.canRedirect || emittedWindmills.has(wm.id)) continue;
@@ -149,8 +151,8 @@
           emittedWindmills.add(wm.id);
           wm.receivingWind = true;
 
-          // Only emit outgoing wind stream once spun up above a tiny threshold
-          if (wm.outSpool < 0.08) continue;
+          // Only emit outgoing wind stream once spun up above minimum threshold
+          if (wm.outSpool < P.MIN_RAY_STRENGTH) continue;
 
           const outStrength = wm.outSpool * wm.redirectStrength * boostMult;
           this._emitBundle(
@@ -192,14 +194,15 @@
       let lastVaneId = null;
       let totalLen = 0;
 
-      // Normalized ray weight so 5–7 rays hitting cleanly yields full 100% power
-      const rayWeight = 1 / 5;
+      const P = BW.PHYSICS;
+      // Normalized ray weight so 5–7 clean rays hitting yields full 100% power
+      const rayWeight = P.RAY_WEIGHT;
       // Avoid double-hitting the same windmill across separate bounces of the same ray
       const hitWindmillsThisRay = new Set();
       if (sourceWindmillId) hitWindmillsThisRay.add(sourceWindmillId);
 
       for (let bounce = 0; bounce <= maxBounces; bounce++) {
-        if (distLeft <= 4 || curStrength < 0.08) break;
+        if (distLeft <= 4 || curStrength < P.MIN_RAY_STRENGTH) break;
 
         let bestT = distLeft;
         let hit = null;
@@ -306,6 +309,24 @@
         const endY = hit ? hit.res.y : cy + cdy * bestT;
         const segLen = bestT;
 
+        // Distance-based natural strength attenuation along this segment
+        let segEndStrength = curStrength * Math.max(0.45, 1 - segLen * P.DISTANCE_FALLOFF);
+
+        // Apply gentle aerodynamic drag for grates & open dampers crossed by this segment
+        for (const obs of state.obstacles) {
+          if (obs.kind !== "grate" && obs.kind !== "damper") continue;
+          const cp = M.closestPointOnSegment(obs.x + obs.w * 0.5, obs.y + obs.h * 0.5, cx, cy, endX, endY);
+          if (M.pointInRect(cp.x, cp.y, obs.x - 1, obs.y - 1, obs.w + 2, obs.h + 2)) {
+            if (obs.kind === "grate") {
+              segEndStrength *= P.GRATE_RETENTION;
+            } else if (obs.kind === "damper") {
+              const pv = E.getDamperUnitVec(obs.passDir);
+              if (cdx * pv.x + cdy * pv.y > 0.25) segEndStrength *= P.DAMPER_RETENTION;
+            }
+          }
+        }
+        const midStrength = (curStrength + segEndStrength) * 0.5;
+
         // Apply torque to passive / goal windmills crossed by this segment
         for (const wm of state.windmills) {
           if (wm.canRedirect || hitWindmillsThisRay.has(wm.id)) continue;
@@ -322,7 +343,8 @@
               }
             }
             const bladeFactor = 0.65 + 0.52 * (1 - Math.abs(d / wm.radius - 0.5));
-            wm.torqueInput += curStrength * rayWeight * bladeFactor;
+            wm.torqueInput += midStrength * rayWeight * bladeFactor;
+            wm.incomingStrength += midStrength * rayWeight;
             wm.windHitCount += 1;
             hitWindmillsThisRay.add(wm.id);
           }
@@ -334,7 +356,7 @@
           const d = M.dist(orb.x, orb.y, cp.x, cp.y);
           if (d <= orb.radius * 1.42) {
             const proximity = 1 - d / (orb.radius * 1.48);
-            const push = curStrength * 96 * (0.48 + proximity * 0.52);
+            const push = midStrength * 102 * (0.48 + proximity * 0.52);
             orb.windFx += cdx * push;
             orb.windFy += cdy * push;
           }
@@ -347,12 +369,13 @@
           y2: endY,
           dx: cdx,
           dy: cdy,
-          strength: curStrength,
+          strength: midStrength,
           len: segLen,
         });
         points.push({ x: endX, y: endY });
         totalLen += segLen;
         distLeft -= segLen;
+        curStrength = segEndStrength;
 
         if (!hit || hit.kind === "bounds") {
           break;
@@ -360,7 +383,8 @@
 
         if (hit.kind === "redirector") {
           const wm = hit.obj;
-          wm.torqueInput += curStrength * rayWeight * 1.05;
+          wm.torqueInput += segEndStrength * rayWeight * 1.05;
+          wm.incomingStrength += segEndStrength * rayWeight;
           wm.windHitCount += 1;
           wm.receivingWind = true;
           hitWindmillsThisRay.add(wm.id);
@@ -388,7 +412,7 @@
           cdy = r.y / len;
           cx = hit.res.x + hit.res.nx * 1.6;
           cy = hit.res.y + hit.res.ny * 1.6;
-          curStrength *= 0.95;
+          curStrength *= P.VANE_RETENTION;
           lastVaneId = vane.id;
           if (isCenter && Math.random() < 0.28) {
             this.spawnImpact(hit.res.x, hit.res.y, hit.res.nx, hit.res.ny, channel, "vane");
@@ -474,12 +498,8 @@
           continue;
         }
 
-        p.dist += p.speed * (1 + gustBoost * 0.35) * dt;
-        if (p.dist >= beam.totalLen) {
-          this.particles.splice(i, 1);
-          continue;
-        }
-
+        // Particle speed scales visibly with actual local wind strength!
+        let curSegStrength = 1;
         let accum = 0;
         let seg = beam.segments[beam.segments.length - 1];
         let localT = 1;
@@ -488,9 +508,17 @@
           if (p.dist <= accum + cand.len) {
             seg = cand;
             localT = cand.len > 0.001 ? (p.dist - accum) / cand.len : 0;
+            curSegStrength = cand.strength;
             break;
           }
           accum += cand.len;
+        }
+
+        const speedScale = 0.55 + Math.min(1.15, curSegStrength * 0.55);
+        p.dist += p.speed * speedScale * (1 + gustBoost * 0.35) * dt;
+        if (p.dist >= beam.totalLen) {
+          this.particles.splice(i, 1);
+          continue;
         }
 
         p.phase += p.waveFreq * dt;

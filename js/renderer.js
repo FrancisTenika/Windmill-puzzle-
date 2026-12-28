@@ -521,7 +521,8 @@
             beam.channel === "brass"
               ? `rgba(42, 168, 184, ${(isCenter ? 0.14 : 0.08) * s + gustBoost * 0.06})`
               : ch.glow.replace("0.45", String(((isCenter ? 0.18 : 0.1) * s + gustBoost * 0.06).toFixed(3)));
-          ctx.lineWidth = isCenter ? 24 + gustBoost * 6 : 12;
+          // Ribbon thickness scales visibly with actual wind strength
+          ctx.lineWidth = isCenter ? 10 + 16 * s + gustBoost * 6 : 6 + 7 * s;
           ctx.beginPath();
           ctx.moveTo(seg.x1, seg.y1);
           ctx.lineTo(seg.x2, seg.y2);

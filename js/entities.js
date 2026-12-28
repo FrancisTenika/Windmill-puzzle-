@@ -7,6 +7,23 @@
   BW.WORLD_W = 1200;
   BW.WORLD_H = 700;
 
+  // Shared, consistent physics constants used across all levels
+  BW.PHYSICS = {
+    DISTANCE_FALLOFF: 0.0002,   // natural air strength loss per pixel traveled
+    VANE_RETENTION: 0.94,       // strength kept after redirecting off an angled vane
+    GRATE_RETENTION: 0.94,      // strength kept after passing through a brass grate
+    DAMPER_RETENTION: 0.96,     // strength kept after opening a one-way damper
+    MIN_RAY_STRENGTH: 0.08,     // rays dissipate below this strength
+    RAY_WEIGHT: 0.2,            // torque per clean ray hitting a rotor
+    MIN_POWER_THRESHOLD: 0.42,  // consistent activation threshold for all machines
+    GRAVITY: 880,
+    ORB_WIND_ACCEL: 1.18,
+    ORB_GROUND_DRAG: 1.15,
+    ORB_AIR_DRAG: 0.3,
+    GUST_STRENGTH_BONUS: 0.65,
+    MAX_PROPAGATION_WAVES: 6,
+  };
+
   // Color-coded mechanical channels for instant visual legibility
   BW.CHANNELS = {
     teal: { main: "#1796a4", light: "#8be3ec", dark: "#0d5b64", glow: "rgba(23,150,164,0.45)" },
@@ -56,7 +73,7 @@
       channel: def.channel || "teal",
       isGoal: Boolean(def.isGoal),
       outputChannel: def.outputChannel || (def.isGoal ? null : def.channel || null),
-      threshold: def.threshold !== undefined ? def.threshold : 0.36,
+      threshold: def.threshold !== undefined ? def.threshold : BW.PHYSICS.MIN_POWER_THRESHOLD,
       chargeTime: def.chargeTime || 1.4,
       angle: def.initialAngle !== undefined ? def.initialAngle : (def.x + def.y) * 0.01,
       angularVelocity: 0,
@@ -78,11 +95,12 @@
       initialWindAngle: windAngle,
       redirectWidth: def.redirectWidth || 58,
       redirectRange: def.redirectRange || 960,
-      redirectStrength: def.redirectStrength !== undefined ? def.redirectStrength : 1.04,
+      redirectStrength: def.redirectStrength !== undefined ? def.redirectStrength : 1.0,
       redirectRayCount: def.redirectRayCount || 7,
       redirectBounces: def.redirectBounces !== undefined ? def.redirectBounces : 3,
       outSpool: 0, // smooth 0..1 outgoing wind strength when powered by upstream air
       receivingWind: false,
+      incomingStrength: 0,
       upstreamActive: false,
 
       // Optional directional intake on dynamos (required incoming travel direction)
