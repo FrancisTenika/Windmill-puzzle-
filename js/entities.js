@@ -1,0 +1,265 @@
+(function () {
+  "use strict";
+
+  const BW = (window.BW = window.BW || {});
+  const M = BW.Math;
+
+  BW.WORLD_W = 1200;
+  BW.WORLD_H = 700;
+
+  // Color-coded mechanical channels for instant visual legibility
+  BW.CHANNELS = {
+    teal: { main: "#1796a4", light: "#8be3ec", dark: "#0d5b64", glow: "rgba(23,150,164,0.45)" },
+    amber: { main: "#eea01c", light: "#ffe19a", dark: "#965e06", glow: "rgba(238,160,28,0.45)" },
+    coral: { main: "#e56b4f", light: "#ffbea9", dark: "#923a25", glow: "rgba(229,107,79,0.45)" },
+    emerald: { main: "#26a87b", light: "#98ecd0", dark: "#136348", glow: "rgba(38,168,123,0.45)" },
+    violet: { main: "#7c63c9", light: "#cfc4f8", dark: "#463382", glow: "rgba(124,99,201,0.45)" },
+    brass: { main: "#c98c32", light: "#f4d492", dark: "#7e5114", glow: "rgba(201,140,50,0.42)" },
+  };
+
+  function createEmitter(def) {
+    return {
+      id: def.id,
+      type: "emitter",
+      x: def.x,
+      y: def.y,
+      angle: M.degToRad(def.angleDeg || 0),
+      initialAngle: M.degToRad(def.angleDeg || 0),
+      width: def.width || 62,
+      range: def.range || 1080,
+      strength: def.strength !== undefined ? def.strength : 1.0,
+      rotatable: Boolean(def.rotatable),
+      minAngle: def.minAngleDeg !== undefined ? M.degToRad(def.minAngleDeg) : -Math.PI,
+      maxAngle: def.maxAngleDeg !== undefined ? M.degToRad(def.maxAngleDeg) : Math.PI,
+      isBooster: Boolean(def.isBooster),
+      triggerChannel: def.triggerChannel || null,
+      channel: def.channel || (def.isBooster ? def.triggerChannel || "teal" : "brass"),
+      active: !def.isBooster,
+      spinAngle: 0,
+      spool: def.isBooster ? 0 : 1,
+      rayCount: def.rayCount || 7,
+      maxBounces: def.maxBounces !== undefined ? def.maxBounces : 5,
+      label: def.label || null,
+    };
+  }
+
+  function createWindmill(def) {
+    return {
+      id: def.id,
+      type: "windmill",
+      x: def.x,
+      y: def.y,
+      radius: def.radius || 50,
+      blades: def.blades || 4,
+      channel: def.channel || "teal",
+      isGoal: Boolean(def.isGoal),
+      outputChannel: def.outputChannel || (def.isGoal ? null : def.channel || "teal"),
+      threshold: def.threshold !== undefined ? def.threshold : 0.4,
+      chargeTime: def.chargeTime || 1.45,
+      angle: def.initialAngle || Math.random() * Math.PI * 2,
+      angularVelocity: 0,
+      maxAngularVelocity: def.maxSpeed || 9.0,
+      torqueInput: 0,
+      windHitCount: 0,
+      power: 0, // normalized 0..1
+      charge: 0, // 0..1 for goals
+      charged: false, // latched sound flag when reaching 1
+      active: false, // output active when power >= threshold
+      pulsePhase: 0,
+      label: def.label || null,
+    };
+  }
+
+  function createVane(def) {
+    return {
+      id: def.id,
+      type: "vane",
+      x: def.x,
+      y: def.y,
+      angle: M.degToRad(def.angleDeg || 0),
+      length: def.length || 124,
+      thickness: def.thickness || 14,
+      movable: def.movable !== false,
+      rotatable: def.rotatable !== false,
+      rail: def.rail || null, // { x1, y1, x2, y2 }
+      bounds: def.bounds || { x: 60, y: 80, w: 1080, h: 560 },
+      channel: def.channel || "brass",
+      hitFlash: 0,
+      hoverPart: null, // 'body' | 'rot' | null
+    };
+  }
+
+  function createObstacle(def) {
+    return {
+      id: def.id,
+      type: "obstacle",
+      kind: def.kind || "wall", // 'wall' | 'grate' | 'damper'
+      x: def.x,
+      y: def.y,
+      w: def.w,
+      h: def.h,
+      passDir: def.passDir || "right", // for dampers
+      flapOpen: 0, // visual animation 0..1
+      flapTarget: 0,
+      style: def.style || "slate", // 'slate' | 'wood' | 'terracotta'
+    };
+  }
+
+  function createGate(def) {
+    return {
+      id: def.id,
+      type: "gate",
+      x: def.x,
+      y: def.y,
+      w: def.w,
+      h: def.h,
+      openDx: def.openDx || 0,
+      openDy: def.openDy !== undefined ? def.openDy : -def.h,
+      triggerChannel: def.triggerChannel || "teal",
+      channel: def.channel || def.triggerChannel || "teal",
+      invert: Boolean(def.invert),
+      openAmount: 0, // 0 = closed, 1 = open
+      wasOpen: false,
+      curX: def.x,
+      curY: def.y,
+    };
+  }
+
+  function createOrb(def) {
+    return {
+      id: def.id,
+      type: "orb",
+      x: def.x,
+      y: def.y,
+      startX: def.x,
+      startY: def.y,
+      vx: 0,
+      vy: 0,
+      radius: def.radius || 22,
+      angle: 0,
+      grounded: false,
+      windFx: 0,
+      windFy: 0,
+      channel: def.channel || "coral",
+    };
+  }
+
+  function createPad(def) {
+    return {
+      id: def.id,
+      type: "pad",
+      x: def.x,
+      y: def.y,
+      w: def.w || 76,
+      h: def.h || 16,
+      outputChannel: def.outputChannel || "coral",
+      channel: def.channel || def.outputChannel || "coral",
+      pressed: false,
+      depress: 0,
+    };
+  }
+
+  function createValve(def) {
+    return {
+      id: def.id,
+      type: "valve",
+      x: def.x,
+      y: def.y,
+      radius: def.radius || 26,
+      on: Boolean(def.initialOn),
+      outputChannel: def.outputChannel || "violet",
+      channel: def.channel || def.outputChannel || "violet",
+      anim: def.initialOn ? 1 : 0,
+    };
+  }
+
+  function createGear(def) {
+    return {
+      id: def.id,
+      type: "gear",
+      x: def.x,
+      y: def.y,
+      radius: def.radius || 28,
+      teeth: def.teeth || 10,
+      angle: def.initialAngle || 0,
+      ratio: def.ratio !== undefined ? def.ratio : 1,
+      channel: def.channel || "brass",
+      linkedWindmill: def.linkedWindmill || null,
+      triggerChannel: def.triggerChannel || null,
+      tint: def.tint || "brass",
+    };
+  }
+
+  function createConduit(def) {
+    return {
+      id: def.id || null,
+      points: def.points || [],
+      channel: def.channel || "teal",
+      triggerChannel: def.triggerChannel || def.channel || "teal",
+      flowOffset: 0,
+      active: false,
+      strength: 0,
+    };
+  }
+
+  // Helper to get the endpoints of a vane
+  function getVaneEndpoints(vane) {
+    const half = vane.length * 0.5;
+    const cos = Math.cos(vane.angle);
+    const sin = Math.sin(vane.angle);
+    return {
+      x1: vane.x - cos * half,
+      y1: vane.y - sin * half,
+      x2: vane.x + cos * half,
+      y2: vane.y + sin * half,
+    };
+  }
+
+  // Rotation knob position for a vane or rotatable emitter
+  function getVaneKnobPos(vane) {
+    const dist = vane.length * 0.5 + 24;
+    return {
+      x: vane.x + Math.cos(vane.angle) * dist,
+      y: vane.y + Math.sin(vane.angle) * dist,
+    };
+  }
+
+  function getEmitterKnobPos(emitter) {
+    const dist = 56;
+    return {
+      x: emitter.x + Math.cos(emitter.angle) * dist,
+      y: emitter.y + Math.sin(emitter.angle) * dist,
+    };
+  }
+
+  function getDamperUnitVec(dir) {
+    switch (dir) {
+      case "left":
+        return { x: -1, y: 0 };
+      case "up":
+        return { x: 0, y: -1 };
+      case "down":
+        return { x: 0, y: 1 };
+      case "right":
+      default:
+        return { x: 1, y: 0 };
+    }
+  }
+
+  BW.Entities = {
+    createEmitter,
+    createWindmill,
+    createVane,
+    createObstacle,
+    createGate,
+    createOrb,
+    createPad,
+    createValve,
+    createGear,
+    createConduit,
+    getVaneEndpoints,
+    getVaneKnobPos,
+    getEmitterKnobPos,
+    getDamperUnitVec,
+  };
+})();
