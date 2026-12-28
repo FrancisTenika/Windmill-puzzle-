@@ -43,11 +43,11 @@
       const padBot = this.viewH < 560 ? 18 : 34;
       const compactHudTop = this.viewW <= 420
         ? (this.viewH <= 420 ? 132 : 152)
-        : this.viewW <= 1344 ? 112 : null;
+        : this.viewW <= 1420 ? 112 : null;
       const requestedPadTop = compactHudTop || (this.viewH < 560 ? 48 : 54);
       const minStageTop = this.viewH - padBot - 200;
       const minHudTop = this.viewW <= 420 && this.viewH <= 420 ? 132 : 40;
-      const padTop = this.viewW <= 1344 && this.viewH < 560
+      const padTop = this.viewW <= 1420 && this.viewH < 560
         ? Math.min(requestedPadTop, Math.max(minHudTop, minStageTop))
         : requestedPadTop;
 

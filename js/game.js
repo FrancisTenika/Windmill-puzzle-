@@ -16,7 +16,7 @@
       this.renderer = new BW.Renderer(this.canvas);
       this.windSolver = new BW.WindSolver();
 
-      this.mode = "title"; // 'title' | 'playing' | 'win'
+      this.mode = "title"; // 'title' | 'playing' | 'paused' | 'win' | 'timeout'
       this.levelsOpen = false;
       this.levelIndex = 0;
       this.state = null;
@@ -41,6 +41,7 @@
       this.input = new BW.InputController(this.canvas, this.renderer, {
         getState: () => this.state,
         isOverlayOpen: () => this.mode !== "playing" || this.levelsOpen,
+        isLevelsOpen: () => this.levelsOpen,
         onInteract: () => {
           if (!this.hasInteracted) {
             this.hasInteracted = true;
@@ -60,6 +61,7 @@
         onToggleHint: () => this.toggleHint(),
         onToggleMute: () => this.toggleMute(),
         onToggleLevels: () => this.toggleLevelsModal(),
+        onTogglePause: () => this.togglePause(),
       });
 
       this._bindUi();
@@ -82,10 +84,14 @@
         btnPrev: document.getElementById("btn-prev"),
         btnNext: document.getElementById("btn-next"),
         btnGust: document.getElementById("btn-gust"),
+        btnPause: document.getElementById("btn-pause"),
+        iconPause: document.getElementById("icon-pause"),
+        iconResume: document.getElementById("icon-resume"),
         gustFill: document.getElementById("gust-cooldown-fill"),
         btnHint: document.getElementById("btn-hint"),
         btnReset: document.getElementById("btn-reset"),
         btnLevels: document.getElementById("btn-levels"),
+        btnMenu: document.getElementById("btn-menu"),
         btnMute: document.getElementById("btn-mute"),
         iconSoundOn: document.getElementById("icon-sound-on"),
         iconSoundOff: document.getElementById("icon-sound-off"),
@@ -95,6 +101,10 @@
         overlayLevels: document.getElementById("overlay-levels"),
         btnCloseLevels: document.getElementById("btn-close-levels"),
         levelsGrid: document.getElementById("levels-grid"),
+        overlayPause: document.getElementById("overlay-pause"),
+        btnResume: document.getElementById("btn-resume"),
+        btnPauseRestart: document.getElementById("btn-pause-restart"),
+        btnPauseMenu: document.getElementById("btn-pause-menu"),
         overlayWin: document.getElementById("overlay-win"),
         winCard: document.querySelector(".win-card"),
         winBadge: document.getElementById("win-badge"),
@@ -105,6 +115,7 @@
         winScore: document.getElementById("win-score"),
         btnWinReplay: document.getElementById("btn-win-replay"),
         btnWinNext: document.getElementById("btn-win-next"),
+        btnWinMenu: document.getElementById("btn-win-menu"),
       };
       this.dom.hudLevelTotal.textContent = String(BW.LEVELS.length).padStart(2, "0");
     }
@@ -123,6 +134,13 @@
         BW.Audio.unlock();
         this.openLevelsModal();
       });
+
+      this.dom.btnPause.addEventListener("click", () => this.togglePause());
+      this.dom.btnResume.addEventListener("click", () => this.resumeGame());
+      this.dom.btnPauseRestart.addEventListener("click", () => this.loadLevel(this.levelIndex));
+      this.dom.btnPauseMenu.addEventListener("click", () => this.showMainMenu());
+      this.dom.btnMenu.addEventListener("click", () => this.showMainMenu());
+      this.dom.btnWinMenu.addEventListener("click", () => this.showMainMenu());
 
       this.dom.btnLevels.addEventListener("click", () => this.toggleLevelsModal());
       this.dom.btnCloseLevels.addEventListener("click", () => this.closeLevelsModal());
@@ -160,6 +178,48 @@
           this.openLevelsModal();
         }
       });
+    }
+
+    togglePause() {
+      if (this.levelsOpen) {
+        this.closeLevelsModal();
+      } else if (this.mode === "playing") {
+        this.mode = "paused";
+        this.dom.overlayPause.classList.remove("hidden");
+        this._updatePauseButton();
+        BW.Audio.updateWind(0, 0);
+      } else if (this.mode === "paused") {
+        this.resumeGame();
+      }
+    }
+
+    resumeGame() {
+      if (this.mode !== "paused") return;
+      this.mode = "playing";
+      this.dom.overlayPause.classList.add("hidden");
+      this._updatePauseButton();
+    }
+
+    _updatePauseButton() {
+      const paused = this.mode === "paused";
+      this.dom.btnPause.setAttribute("aria-label", paused ? "Resume game" : "Pause game");
+      this.dom.btnPause.title = paused ? "Resume game" : "Pause game";
+      this.dom.btnPause.setAttribute("aria-pressed", String(paused));
+      this.dom.iconPause.classList.toggle("hidden", paused);
+      this.dom.iconResume.classList.toggle("hidden", !paused);
+    }
+
+    showMainMenu() {
+      this.mode = "title";
+      this.levelsOpen = false;
+      this.loadLevel(0, true);
+      this.dom.overlayTitle.classList.remove("hidden");
+      this.dom.overlayLevels.classList.add("hidden");
+      this.dom.overlayPause.classList.add("hidden");
+      this.dom.overlayWin.classList.add("hidden");
+      this.dom.hudTop.classList.add("hidden");
+      this.dom.hudBottom.classList.add("hidden");
+      this._updatePauseButton();
     }
 
     _loadProgress() {
@@ -232,6 +292,7 @@
       this.dom.btnHint.classList.remove("active");
 
       this.dom.overlayWin.classList.add("hidden");
+      this.dom.overlayPause.classList.add("hidden");
       if (this.dom.winCard) this.dom.winCard.classList.remove("final-win");
       this.closeLevelsModal();
 
@@ -241,6 +302,7 @@
         this.dom.hudTop.classList.remove("hidden");
         this.dom.hudBottom.classList.remove("hidden");
       }
+      this._updatePauseButton();
 
       // On title screen preview, pre-aim level 1's redirector windmill down so the live background hums beautifully!
       if (keepTitleMode && this.levelIndex === 0 && this.state.windmills[0]) {
@@ -542,7 +604,7 @@
 
     _stepPhysics(dt) {
       const s = this.state;
-      if (!s) return;
+      if (!s || this.mode === "paused") return;
 
       if (this.mode === "playing" && !this.levelsOpen) {
         this.levelTime += dt;

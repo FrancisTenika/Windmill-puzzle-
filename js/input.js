@@ -9,7 +9,7 @@
     constructor(canvas, renderer, callbacks) {
       this.canvas = canvas;
       this.renderer = renderer;
-      this.cb = callbacks; // { getState, onInteract, onGust, onReset, onNext, onPrev, onToggleHint, onToggleMute }
+      this.cb = callbacks; // { getState, isOverlayOpen, isLevelsOpen, onInteract, onGust, onReset, onNext, onPrev, onToggleHint, onToggleMute, onTogglePause }
 
       this.hovered = null;
       this.selected = null;
@@ -306,6 +306,10 @@
 
     _onKey(e) {
       const key = e.key.toLowerCase();
+      if (key === "escape") {
+        this.cb.onTogglePause();
+        return;
+      }
       if (key === " " || e.code === "Space") {
         if (!this.cb.isOverlayOpen()) {
           e.preventDefault();
@@ -319,7 +323,7 @@
         return;
       }
       if (key === "h") {
-        this.cb.onToggleHint();
+        if (!this.cb.isOverlayOpen()) this.cb.onToggleHint();
         return;
       }
       if (key === "m") {
@@ -327,15 +331,15 @@
         return;
       }
       if (key === "n") {
-        this.cb.onNext();
+        if (!this.cb.isOverlayOpen()) this.cb.onNext();
         return;
       }
       if (key === "p") {
-        this.cb.onPrev();
+        if (!this.cb.isOverlayOpen()) this.cb.onPrev();
         return;
       }
       if (key === "l") {
-        this.cb.onToggleLevels();
+        if (!this.cb.isOverlayOpen() || this.cb.isLevelsOpen()) this.cb.onToggleLevels();
         return;
       }
 
