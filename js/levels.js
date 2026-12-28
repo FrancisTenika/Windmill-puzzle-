@@ -245,7 +245,7 @@
           channel: "amber",
           canRedirect: true,
           windAngleDeg: 180,
-          redirectRange: 500,
+          redirectRange: 420,
         },
         {
           id: "w3",
@@ -256,7 +256,7 @@
           channel: "emerald",
           canRedirect: true,
           windAngleDeg: 0,
-          redirectRange: 420,
+          redirectRange: 500,
         },
         {
           id: "w4",

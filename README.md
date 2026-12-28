@@ -38,3 +38,7 @@ Open `index.html` in a modern browser. No build step, package installation, or s
 5. **The Final Workshop** — coordinate three routes, a valve, gates, and hazards.
 
 The final level displays a special victory screen when all three Dynamos are charged.
+
+## Sound and animation
+
+The game generates its wind ambience and gameplay cues with the browser's Web Audio API; press **Start** to enable audio. Machine activation, blocked wind, controls, gusts, victory, and defeat each have distinct feedback. Use the speaker button or **M** to mute and unmute. Active machines pulse when they start, while blocked paths show animated impact markers.
