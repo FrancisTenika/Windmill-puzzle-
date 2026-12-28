@@ -142,6 +142,8 @@
       h: def.h || 0,
       curX: def.x,
       curY: def.y,
+      prevCurX: def.x,
+      prevCurY: def.y,
       radius: def.radius || 44, // for circular storm/vortex hazards
       moveDx: def.moveDx || 0,
       moveDy: def.moveDy || 0,
@@ -149,6 +151,7 @@
       phase: def.phase || 0,
       moveT: 0, // current 0..1 position along travel track
       angle: M.degToRad(def.angleDeg || 0),
+      prevAngle: M.degToRad(def.angleDeg || 0),
       angularSpeed: M.degToRad(def.angularSpeedDeg || 0),
       length: def.length || 150,
       pivotRadius: def.pivotRadius || 42,

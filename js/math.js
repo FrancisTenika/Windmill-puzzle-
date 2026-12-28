@@ -133,6 +133,85 @@
       return null;
     },
 
+    // Ray vs expanded rectangle; expansion gives small wind sprites real width.
+    rayRectIntersect(ox, oy, dx, dy, x, y, w, h, maxT, radius) {
+      const pad = radius || 0;
+      const left = x - pad;
+      const top = y - pad;
+      const width = w + pad * 2;
+      const height = h + pad * 2;
+      const endX = ox + dx * maxT;
+      const endY = oy + dy * maxT;
+      if (
+        Math.max(ox, endX) < left ||
+        Math.min(ox, endX) > left + width ||
+        Math.max(oy, endY) < top ||
+        Math.min(oy, endY) > top + height
+      ) return null;
+      if (MathUtil.pointInRect(ox, oy, left, top, width, height)) {
+        return { t: 0, x: ox, y: oy, nx: -dx, ny: -dy };
+      }
+
+      let closest = null;
+      for (const edge of MathUtil.rectSegments(left, top, width, height)) {
+        const hit = MathUtil.raySegmentIntersect(
+          ox, oy, dx, dy, edge[0], edge[1], edge[2], edge[3], maxT
+        );
+        if (hit && (!closest || hit.t < closest.t)) closest = hit;
+      }
+      return closest;
+    },
+
+    // Ray vs capsule around a line segment, used by rotating arms and vanes.
+    rayCapsuleIntersect(ox, oy, dx, dy, x1, y1, x2, y2, radius, maxT) {
+      const closest = MathUtil.closestPointOnSegment(ox, oy, x1, y1, x2, y2);
+      const startDx = ox - closest.x;
+      const startDy = oy - closest.y;
+      if (startDx * startDx + startDy * startDy <= radius * radius) {
+        const startLen = Math.hypot(startDx, startDy) || 1;
+        const nx = Math.hypot(startDx, startDy) > 1e-6 ? startDx / startLen : -dx;
+        const ny = Math.hypot(startDx, startDy) > 1e-6 ? startDy / startLen : -dy;
+        return { t: 0, x: ox, y: oy, nx, ny };
+      }
+
+      const sx = x2 - x1;
+      const sy = y2 - y1;
+      const segmentLength = Math.hypot(sx, sy);
+      let closestHit = null;
+      const consider = (hit) => {
+        if (hit && (!closestHit || hit.t < closestHit.t)) closestHit = hit;
+      };
+
+      if (segmentLength > 1e-6) {
+        const nx = -sy / segmentLength;
+        const ny = sx / segmentLength;
+        consider(MathUtil.raySegmentIntersect(
+          ox, oy, dx, dy,
+          x1 + nx * radius, y1 + ny * radius,
+          x2 + nx * radius, y2 + ny * radius,
+          maxT
+        ));
+        consider(MathUtil.raySegmentIntersect(
+          ox, oy, dx, dy,
+          x1 - nx * radius, y1 - ny * radius,
+          x2 - nx * radius, y2 - ny * radius,
+          maxT
+        ));
+      }
+
+      for (const end of [[x1, y1], [x2, y2]]) {
+        const t = MathUtil.rayCircleIntersect(ox, oy, dx, dy, end[0], end[1], radius, maxT);
+        if (t !== null && (!closestHit || t < closestHit.t)) {
+          const hx = ox + dx * t;
+          const hy = oy + dy * t;
+          const nx = (hx - end[0]) / radius;
+          const ny = (hy - end[1]) / radius;
+          closestHit = { t, x: hx, y: hy, nx, ny };
+        }
+      }
+      return closestHit;
+    },
+
     // Get the 4 edges of an axis-aligned rectangle
     rectSegments(x, y, w, h) {
       return [

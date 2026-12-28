@@ -214,12 +214,17 @@
         for (const obs of state.obstacles) {
           if (obs.kind === "grate") continue;
           if (obs.kind === "hazard") {
-            const tHit = M.rayCircleIntersect(cx, cy, cdx, cdy, obs.curX, obs.curY, obs.radius, bestT);
+            const hitRadius = obs.radius + 1.5;
+            const startsInside =
+              M.distSq(cx, cy, obs.curX, obs.curY) <= hitRadius * hitRadius;
+            const tHit = startsInside
+              ? 0
+              : M.rayCircleIntersect(cx, cy, cdx, cdy, obs.curX, obs.curY, hitRadius, bestT);
             if (tHit !== null && tHit < bestT) {
               const hx = cx + cdx * tHit;
               const hy = cy + cdy * tHit;
-              const nx = (hx - obs.curX) / (obs.radius || 1);
-              const ny = (hy - obs.curY) / (obs.radius || 1);
+              const nx = (hx - obs.curX) / hitRadius;
+              const ny = (hy - obs.curY) / hitRadius;
               bestT = tHit;
               hit = { kind: "hazard", res: { t: tHit, x: hx, y: hy, nx, ny }, obj: obs };
             }
@@ -228,8 +233,11 @@
           if (obs.kind === "rotating") {
             const lx = Math.cos(obs.angle) * obs.length * 0.5;
             const ly = Math.sin(obs.angle) * obs.length * 0.5;
-            const seg = [obs.curX - lx, obs.curY - ly, obs.curX + lx, obs.curY + ly];
-            const res = M.raySegmentIntersect(cx, cy, cdx, cdy, seg[0], seg[1], seg[2], seg[3], bestT);
+            const res = M.rayCapsuleIntersect(
+              cx, cy, cdx, cdy,
+              obs.curX - lx, obs.curY - ly, obs.curX + lx, obs.curY + ly,
+              9, bestT
+            );
             if (res && res.t < bestT) {
               bestT = res.t;
               hit = { kind: "wall", res, obj: obs };
@@ -237,19 +245,15 @@
             continue;
           }
           if (obs.kind === "damper") {
-            const segs = M.rectSegments(obs.x, obs.y, obs.w, obs.h);
-            for (let s = 0; s < segs.length; s++) {
-              const e = segs[s];
-              const res = M.raySegmentIntersect(cx, cy, cdx, cdy, e[0], e[1], e[2], e[3], bestT);
-              if (res && res.t < bestT) {
-                const pv = E.getDamperUnitVec(obs.passDir);
-                const alignment = cdx * pv.x + cdy * pv.y;
-                if (alignment > 0.25) {
-                  obs.flapTarget = 1;
-                } else {
-                  bestT = res.t;
-                  hit = { kind: "damperBlock", res, obj: obs };
-                }
+            const res = M.rayRectIntersect(cx, cy, cdx, cdy, obs.x, obs.y, obs.w, obs.h, bestT, 1.5);
+            if (res && res.t < bestT) {
+              const pv = E.getDamperUnitVec(obs.passDir);
+              const alignment = cdx * pv.x + cdy * pv.y;
+              if (alignment > 0.25) {
+                obs.flapTarget = 1;
+              } else {
+                bestT = res.t;
+                hit = { kind: "damperBlock", res, obj: obs };
               }
             }
             continue;
@@ -257,27 +261,19 @@
 
           const oxRect = obs.kind === "moving" ? obs.curX : obs.x;
           const oyRect = obs.kind === "moving" ? obs.curY : obs.y;
-          const segs = M.rectSegments(oxRect, oyRect, obs.w, obs.h);
-          for (let s = 0; s < segs.length; s++) {
-            const e = segs[s];
-            const res = M.raySegmentIntersect(cx, cy, cdx, cdy, e[0], e[1], e[2], e[3], bestT);
-            if (res && res.t < bestT) {
-              bestT = res.t;
-              hit = { kind: obs.kind === "moving" ? "moving" : "wall", res, obj: obs };
-            }
+          const res = M.rayRectIntersect(cx, cy, cdx, cdy, oxRect, oyRect, obs.w, obs.h, bestT, 1.5);
+          if (res && res.t < bestT) {
+            bestT = res.t;
+            hit = { kind: obs.kind === "moving" ? "moving" : "wall", res, obj: obs };
           }
         }
 
         // 2. Blast gates (solid at current animated position)
         for (const gate of state.gates) {
-          const segs = M.rectSegments(gate.curX, gate.curY, gate.w, gate.h);
-          for (let s = 0; s < segs.length; s++) {
-            const e = segs[s];
-            const res = M.raySegmentIntersect(cx, cy, cdx, cdy, e[0], e[1], e[2], e[3], bestT);
-            if (res && res.t < bestT) {
-              bestT = res.t;
-              hit = { kind: "gate", res, obj: gate };
-            }
+          const res = M.rayRectIntersect(cx, cy, cdx, cdy, gate.curX, gate.curY, gate.w, gate.h, bestT, 1.5);
+          if (res && res.t < bestT) {
+            bestT = res.t;
+            hit = { kind: "gate", res, obj: gate };
           }
         }
 
@@ -285,28 +281,43 @@
         for (const vane of state.vanes) {
           if (vane.id === lastVaneId) continue;
           const ep = E.getVaneEndpoints(vane);
-          const res = M.raySegmentIntersect(cx, cy, cdx, cdy, ep.x1, ep.y1, ep.x2, ep.y2, bestT);
+          const res = M.rayCapsuleIntersect(
+            cx, cy, cdx, cdy, ep.x1, ep.y1, ep.x2, ep.y2, vane.thickness * 0.5 + 1.5, bestT
+          );
           if (res && res.t < bestT) {
             bestT = res.t;
             hit = { kind: "vane", res, obj: vane };
           }
         }
 
-        // 4. Directional dynamo intakes block wind entering from the WRONG side!
+        // 4. Passive machines absorb wind only when the path reaches them unobstructed.
         for (const wm of state.windmills) {
-          if (wm.intakeAngle === null || hitWindmillsThisRay.has(wm.id)) continue;
-          const minDot = Math.cos(M.degToRad(wm.intakeToleranceDeg || 38));
-          const alignment = cdx * Math.cos(wm.intakeAngle) + cdy * Math.sin(wm.intakeAngle);
-          if (alignment >= minDot) continue;
+          if (hitWindmillsThisRay.has(wm.id) || (wm.canRedirect && wm.intakeAngle === null)) continue;
+          const alignment = wm.intakeAngle === null
+            ? 1
+            : cdx * Math.cos(wm.intakeAngle) + cdy * Math.sin(wm.intakeAngle);
+          const minDot = wm.intakeAngle === null
+            ? -1
+            : Math.cos(M.degToRad(wm.intakeToleranceDeg || 38));
+          const correctDirection = alignment >= minDot;
+          if (wm.canRedirect && correctDirection) continue;
 
-          const tHit = M.rayCircleIntersect(cx, cy, cdx, cdy, wm.x, wm.y, wm.radius * 0.92, bestT);
+          const hitRadius = wm.radius * (wm.isGoal ? 0.92 : 0.88);
+          const startsInside = M.distSq(cx, cy, wm.x, wm.y) <= hitRadius * hitRadius;
+          const tHit = startsInside
+            ? 0
+            : M.rayCircleIntersect(cx, cy, cdx, cdy, wm.x, wm.y, hitRadius, bestT);
           if (tHit !== null && tHit < bestT) {
             const hx = cx + cdx * tHit;
             const hy = cy + cdy * tHit;
-            const nx = (hx - wm.x) / (wm.radius * 0.92);
-            const ny = (hy - wm.y) / (wm.radius * 0.92);
+            const nx = (hx - wm.x) / hitRadius;
+            const ny = (hy - wm.y) / hitRadius;
             bestT = tHit;
-            hit = { kind: "wrongIntake", res: { t: tHit, x: hx, y: hy, nx, ny }, obj: wm };
+            hit = {
+              kind: !correctDirection ? "wrongIntake" : wm.isGoal ? "goalIntake" : "machineIntake",
+              res: { t: tHit, x: hx, y: hy, nx, ny },
+              obj: wm,
+            };
           }
         }
 
@@ -314,7 +325,11 @@
         //    and re-emits it cleanly along its OWN windAngle (so it stops continuing straight through!)
         for (const wm of state.windmills) {
           if (!wm.canRedirect || hitWindmillsThisRay.has(wm.id)) continue;
-          const tHit = M.rayCircleIntersect(cx, cy, cdx, cdy, wm.x, wm.y, wm.radius * 0.88, bestT);
+          const hitRadius = wm.radius * 0.88;
+          const startsInside = M.distSq(cx, cy, wm.x, wm.y) <= hitRadius * hitRadius;
+          const tHit = startsInside
+            ? 0
+            : M.rayCircleIntersect(cx, cy, cdx, cdy, wm.x, wm.y, hitRadius, bestT);
           if (tHit !== null && tHit < bestT) {
             const hx = cx + cdx * tHit;
             const hy = cy + cdy * tHit;
@@ -354,29 +369,6 @@
           }
         }
         const midStrength = (curStrength + segEndStrength) * 0.5;
-
-        // Apply torque to passive / goal windmills crossed by this segment
-        for (const wm of state.windmills) {
-          if (wm.canRedirect || hitWindmillsThisRay.has(wm.id)) continue;
-          const cp = M.closestPointOnSegment(wm.x, wm.y, cx, cy, endX, endY);
-          const d = M.dist(wm.x, wm.y, cp.x, cp.y);
-          if (d <= wm.radius * 0.98) {
-            // Check directional intake if required
-            if (wm.intakeAngle !== null) {
-              const minDot = Math.cos(M.degToRad(wm.intakeToleranceDeg || 38));
-              const alignment = cdx * Math.cos(wm.intakeAngle) + cdy * Math.sin(wm.intakeAngle);
-              if (alignment < minDot) {
-                wm.blockedWrongDir = true;
-                continue;
-              }
-            }
-            const bladeFactor = 0.65 + 0.52 * (1 - Math.abs(d / wm.radius - 0.5));
-            wm.torqueInput += midStrength * rayWeight * bladeFactor;
-            wm.incomingStrength += midStrength * rayWeight;
-            wm.windHitCount += 1;
-            hitWindmillsThisRay.add(wm.id);
-          }
-        }
 
         // Apply wind push force to rolling brass orbs
         for (const orb of state.orbs) {
@@ -420,6 +412,16 @@
             this.spawnImpact(hit.res.x, hit.res.y, hit.res.nx, hit.res.ny, channel, "vane");
           }
           // Ray is cleanly absorbed here and re-emitted along wm.windAngle!
+          break;
+        }
+
+        if (hit.kind === "goalIntake" || hit.kind === "machineIntake") {
+          const wm = hit.obj;
+          wm.torqueInput += segEndStrength * rayWeight * 1.05;
+          wm.incomingStrength += segEndStrength * rayWeight;
+          wm.windHitCount += 1;
+          wm.receivingWind = true;
+          hitWindmillsThisRay.add(wm.id);
           break;
         }
 
@@ -473,6 +475,7 @@
 
       return {
         emitterId,
+        sourceWindmillId,
         channel,
         strength,
         points,
@@ -480,6 +483,106 @@
         isCenter,
         totalLen,
       };
+    }
+
+    _particleCollides(ax, ay, bx, by, particle, beam, state) {
+      const moveX = bx - ax;
+      const moveY = by - ay;
+      const distance = Math.hypot(moveX, moveY);
+      const dirX = distance > 1e-6 ? moveX / distance : particle.vx;
+      const dirY = distance > 1e-6 ? moveY / distance : particle.vy;
+      const radius = particle.isLeaf ? 2.8 : 2.2;
+
+      const hitsCircle = (cx, cy, colliderRadius) => {
+        const totalRadius = colliderRadius + radius;
+        const nearest = M.closestPointOnSegment(cx, cy, ax, ay, bx, by);
+        return M.distSq(cx, cy, nearest.x, nearest.y) <= totalRadius * totalRadius;
+      };
+      const hitsMovingCircle = (cx, cy, colliderRadius, prevX, prevY) => {
+        const totalRadius = colliderRadius + radius;
+        const nearest = M.closestPointOnSegment(
+          0, 0,
+          ax - prevX, ay - prevY,
+          bx - cx, by - cy
+        );
+        return M.distSq(0, 0, nearest.x, nearest.y) <= totalRadius * totalRadius;
+      };
+
+      for (const obs of state.obstacles) {
+        if (obs.kind === "grate") continue;
+        if (obs.kind === "damper") {
+          const pass = E.getDamperUnitVec(obs.passDir);
+          if (dirX * pass.x + dirY * pass.y > 0.25) continue;
+        }
+        if (obs.kind === "hazard") {
+          if (obs.moveDx || obs.moveDy) {
+            if (hitsMovingCircle(
+              obs.curX, obs.curY, obs.radius,
+              obs.prevCurX, obs.prevCurY
+            )) return true;
+          } else if (hitsCircle(obs.curX, obs.curY, obs.radius)) {
+            return true;
+          }
+          continue;
+        }
+        if (obs.kind === "rotating") {
+          const angleSweep = Math.abs(obs.angle - obs.prevAngle);
+          const sweepPadding = obs.length * Math.abs(Math.sin(angleSweep * 0.5));
+          const halfX = Math.cos(obs.angle) * obs.length * 0.5;
+          const halfY = Math.sin(obs.angle) * obs.length * 0.5;
+          if (M.rayCapsuleIntersect(
+            ax, ay, dirX, dirY,
+            obs.curX - halfX, obs.curY - halfY,
+            obs.curX + halfX, obs.curY + halfY,
+            9 + radius + sweepPadding, distance
+          )) return true;
+          continue;
+        }
+
+        if (obs.kind === "moving") {
+          const relativeAx = ax - obs.prevCurX;
+          const relativeAy = ay - obs.prevCurY;
+          const relativeBx = bx - obs.curX;
+          const relativeBy = by - obs.curY;
+          const relativeX = relativeBx - relativeAx;
+          const relativeY = relativeBy - relativeAy;
+          const relativeDistance = Math.hypot(relativeX, relativeY);
+          const relativeDirX = relativeDistance > 1e-6 ? relativeX / relativeDistance : dirX;
+          const relativeDirY = relativeDistance > 1e-6 ? relativeY / relativeDistance : dirY;
+          if (M.rayRectIntersect(
+            relativeAx, relativeAy, relativeDirX, relativeDirY,
+            0, 0, obs.w, obs.h, relativeDistance, radius
+          )) return true;
+          continue;
+        }
+
+        const x = obs.kind === "moving" ? obs.curX : obs.x;
+        const y = obs.kind === "moving" ? obs.curY : obs.y;
+        if (M.rayRectIntersect(ax, ay, dirX, dirY, x, y, obs.w, obs.h, distance, radius)) {
+          return true;
+        }
+      }
+
+      for (const gate of state.gates) {
+        if (M.rayRectIntersect(
+          ax, ay, dirX, dirY, gate.curX, gate.curY, gate.w, gate.h, distance, radius
+        )) return true;
+      }
+
+      for (const vane of state.vanes) {
+        const ep = E.getVaneEndpoints(vane);
+        if (M.rayCapsuleIntersect(
+          ax, ay, dirX, dirY, ep.x1, ep.y1, ep.x2, ep.y2,
+          vane.thickness * 0.5 + radius, distance
+        )) return true;
+      }
+
+      for (const wm of state.windmills) {
+        if (wm.id === beam.sourceWindmillId) continue;
+        const machineRadius = wm.radius * (wm.isGoal ? 0.92 : 0.88);
+        if (hitsCircle(wm.x, wm.y, machineRadius)) return true;
+      }
+      return false;
     }
 
     // Lightweight single-ray aim preview for the selected windmill (works even before wind arrives!)
@@ -494,7 +597,12 @@
       for (const obs of state.obstacles) {
         if (obs.kind === "grate") continue;
         if (obs.kind === "hazard") {
-          const tHit = M.rayCircleIntersect(ox, oy, dx, dy, obs.curX, obs.curY, obs.radius, bestT);
+          const hitRadius = obs.radius + 1.5;
+          const startsInside =
+            M.distSq(ox, oy, obs.curX, obs.curY) <= hitRadius * hitRadius;
+          const tHit = startsInside
+            ? 0
+            : M.rayCircleIntersect(ox, oy, dx, dy, obs.curX, obs.curY, hitRadius, bestT);
           if (tHit !== null && tHit < bestT) {
             bestT = tHit;
             status = "blocked";
@@ -504,7 +612,7 @@
         if (obs.kind === "rotating") {
           const lx = Math.cos(obs.angle) * obs.length * 0.5;
           const ly = Math.sin(obs.angle) * obs.length * 0.5;
-          const res = M.raySegmentIntersect(
+          const res = M.rayCapsuleIntersect(
             ox,
             oy,
             dx,
@@ -513,6 +621,7 @@
             obs.curY - ly,
             obs.curX + lx,
             obs.curY + ly,
+            9,
             bestT
           );
           if (res && res.t < bestT) {
@@ -523,34 +632,28 @@
         }
         const oxRect = obs.kind === "moving" ? obs.curX : obs.x;
         const oyRect = obs.kind === "moving" ? obs.curY : obs.y;
-        const segs = M.rectSegments(oxRect, oyRect, obs.w, obs.h);
-        for (let s = 0; s < segs.length; s++) {
-          const e = segs[s];
-          const res = M.raySegmentIntersect(ox, oy, dx, dy, e[0], e[1], e[2], e[3], bestT);
-          if (res && res.t < bestT) {
-            if (obs.kind === "damper") {
-              const pv = E.getDamperUnitVec(obs.passDir);
-              if (dx * pv.x + dy * pv.y > 0.25) continue;
-            }
-            bestT = res.t;
-            status = "blocked";
+        const res = M.rayRectIntersect(ox, oy, dx, dy, oxRect, oyRect, obs.w, obs.h, bestT, 1.5);
+        if (res && res.t < bestT) {
+          if (obs.kind === "damper") {
+            const pv = E.getDamperUnitVec(obs.passDir);
+            if (dx * pv.x + dy * pv.y > 0.25) continue;
           }
+          bestT = res.t;
+          status = "blocked";
         }
       }
       for (const gate of state.gates) {
-        const segs = M.rectSegments(gate.curX, gate.curY, gate.w, gate.h);
-        for (let s = 0; s < segs.length; s++) {
-          const e = segs[s];
-          const res = M.raySegmentIntersect(ox, oy, dx, dy, e[0], e[1], e[2], e[3], bestT);
-          if (res && res.t < bestT) {
-            bestT = res.t;
-            status = "blocked";
-          }
+        const res = M.rayRectIntersect(ox, oy, dx, dy, gate.curX, gate.curY, gate.w, gate.h, bestT, 1.5);
+        if (res && res.t < bestT) {
+          bestT = res.t;
+          status = "blocked";
         }
       }
       for (const v of state.vanes) {
         const ep = E.getVaneEndpoints(v);
-        const res = M.raySegmentIntersect(ox, oy, dx, dy, ep.x1, ep.y1, ep.x2, ep.y2, bestT);
+        const res = M.rayCapsuleIntersect(
+          ox, oy, dx, dy, ep.x1, ep.y1, ep.x2, ep.y2, v.thickness * 0.5 + 1.5, bestT
+        );
         if (res && res.t < bestT) {
           bestT = res.t;
           status = "target";
@@ -558,7 +661,12 @@
       }
       for (const other of state.windmills) {
         if (other.id === wm.id) continue;
-        const t = M.rayCircleIntersect(ox, oy, dx, dy, other.x, other.y, other.radius * 0.9, bestT);
+        const targetRadius = other.radius * (other.isGoal ? 0.92 : 0.88);
+        const startsInside =
+          M.distSq(ox, oy, other.x, other.y) <= targetRadius * targetRadius;
+        const t = startsInside
+          ? 0
+          : M.rayCircleIntersect(ox, oy, dx, dy, other.x, other.y, targetRadius, bestT);
         if (t !== null && t < bestT) {
           if (other.intakeAngle !== null) {
             const minDot = Math.cos(M.degToRad(other.intakeToleranceDeg || 38));
@@ -586,7 +694,7 @@
       };
     }
 
-    updateParticles(dt, gustBoost) {
+    updateParticles(dt, gustBoost, state) {
       for (const m of this.ambientMotes) {
         m.phase += dt * 1.4;
         m.x += (m.vx + gustBoost * 36) * dt;
@@ -676,8 +784,14 @@
         const perpY = seg.dx;
         const sway = Math.sin(p.phase) * p.waveAmp;
 
-        p.x = seg.x1 + seg.dx * seg.len * localT + perpX * (p.lateral * 0.55 + sway);
-        p.y = seg.y1 + seg.dy * seg.len * localT + perpY * (p.lateral * 0.55 + sway);
+        const nextX = seg.x1 + seg.dx * seg.len * localT + perpX * (p.lateral * 0.55 + sway);
+        const nextY = seg.y1 + seg.dy * seg.len * localT + perpY * (p.lateral * 0.55 + sway);
+        if (this._particleCollides(p.x, p.y, nextX, nextY, p, beam, state)) {
+          this.particles.splice(i, 1);
+          continue;
+        }
+        p.x = nextX;
+        p.y = nextY;
         p.vx = seg.dx;
         p.vy = seg.dy;
 

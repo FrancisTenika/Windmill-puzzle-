@@ -105,6 +105,9 @@
         this.drawAimPreview(ctx, ui.selected, state, windSolver, time);
       }
 
+      // Draw wind sprites beneath hardware so streaks cannot visually cross solid objects.
+      this.drawWindParticles(ctx, windSolver);
+
       // 9. Obstacles (walls, grates, dampers)
       for (const obs of state.obstacles) {
         this.drawObstacle(ctx, obs, time);
@@ -145,8 +148,7 @@
         this.drawVane(ctx, vane, ui, time);
       }
 
-      // 17. Crisp foreground wind particles, impact puffs & blocked path indicators
-      this.drawWindParticles(ctx, windSolver);
+      // 17. Foreground blocked-path indicators
       this.drawBlockedMarkers(ctx, windSolver, time);
 
       // 17b. Rising machine-activation popups

@@ -495,6 +495,9 @@
 
       // Move pistons and storm hazards; rotate timing barriers around their pivots.
       for (const obs of s.obstacles) {
+        obs.prevCurX = obs.curX;
+        obs.prevCurY = obs.curY;
+        obs.prevAngle = obs.angle;
         if (obs.kind === "moving" || obs.kind === "hazard") {
           obs.phase += (2 * Math.PI / obs.period) * dt;
           const travel = 0.5 - 0.5 * Math.cos(obs.phase);
@@ -707,7 +710,7 @@
       }
 
       // 6. Update particles & celebration confetti
-      this.windSolver.updateParticles(dt, this.gustBoost);
+      this.windSolver.updateParticles(dt, this.gustBoost, s);
 
       for (let i = s.confetti.length - 1; i >= 0; i--) {
         const c = s.confetti[i];
