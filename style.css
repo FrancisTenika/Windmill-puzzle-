@@ -529,6 +529,31 @@ html, body {
   margin-bottom: 10px;
 }
 
+.win-card.final-win {
+  max-width: 520px;
+  border: 2px solid rgba(238, 160, 28, 0.72);
+  background:
+    radial-gradient(circle at 50% 0%, rgba(255, 224, 154, 0.62), transparent 38%),
+    rgba(255, 251, 241, 0.97);
+  box-shadow:
+    0 26px 70px rgba(125, 83, 24, 0.28),
+    0 0 0 8px rgba(238, 160, 28, 0.08),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95);
+}
+
+.win-card.final-win .win-badge {
+  background: linear-gradient(180deg, #fff1b8, #ffd36a);
+  border-color: rgba(201, 140, 50, 0.7);
+  color: #7a5312;
+  font-size: 13px;
+  letter-spacing: 0.09em;
+}
+
+.win-card.final-win h2 {
+  color: #9a6514;
+  font-size: 32px;
+}
+
 .win-stars {
   display: flex;
   justify-content: center;

@@ -91,6 +91,7 @@
         btnCloseLevels: document.getElementById("btn-close-levels"),
         levelsGrid: document.getElementById("levels-grid"),
         overlayWin: document.getElementById("overlay-win"),
+        winCard: document.querySelector(".win-card"),
         winBadge: document.getElementById("win-badge"),
         winTitle: document.getElementById("win-title"),
         winStars: document.getElementById("win-stars"),
@@ -215,6 +216,7 @@
       this.dom.btnHint.classList.remove("active");
 
       this.dom.overlayWin.classList.add("hidden");
+      if (this.dom.winCard) this.dom.winCard.classList.remove("final-win");
       this.closeLevelsModal();
 
       if (!keepTitleMode) {
@@ -425,8 +427,9 @@
       }
 
       const isFinal = this.levelIndex === BW.LEVELS.length - 1;
-      this.dom.winBadge.textContent = isFinal ? "Master Windsmith!" : "Stage Cleared";
-      this.dom.winTitle.textContent = this.state.title;
+      this.dom.winCard.classList.toggle("final-win", isFinal);
+      this.dom.winBadge.textContent = isFinal ? "Victory — Windmaster!" : "Stage Cleared";
+      this.dom.winTitle.textContent = isFinal ? "All Machines Awakened" : this.state.title;
       this.dom.winTime.textContent = this.levelTime.toFixed(1) + "s";
       this.dom.winGusts.textContent = String(this.gustsUsed);
       this.dom.winStars.innerHTML = [1, 2, 3]
