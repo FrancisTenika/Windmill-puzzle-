@@ -4,317 +4,577 @@
   const BW = (window.BW = window.BW || {});
 
   // All coordinates are in the 1200 x 700 virtual world.
-  // Angles: 0 = right, 90 = down, 180 = left, -90 = up.
-  // Deflector reflection law:
-  //   Vane angle  45° (\): Right -> Down, Down -> Right, Left -> Up, Up -> Left
-  //   Vane angle -45° (/): Right -> Up,   Up -> Right,   Left -> Down, Down -> Left
+  // Angles: 0 = right, 90 = down, 180 = left, -90 = up, 45 = down-right, -45 = up-right.
+  //
+  // CORE MECHANIC: Rotating Redirector Windmills!
+  //   Windmills with `canRedirect: true` catch incoming wind and emit a fresh directional
+  //   wind stream along their `windAngleDeg`. Players click (step +45°) or drag the
+  //   windmill / brass knob to aim the wind!
+  //
+  // DIRECTIONAL DYNAMOS:
+  //   Goal windmills with `intakeDeg` ONLY charge when incoming wind travels in that
+  //   direction (±tolerance) along an unobstructed path.
 
   BW.LEVELS = [
     // ------------------------------------------------------------------
-    // LEVEL 1: First Breeze — Rotate one vane to spin the dynamo
+    // LEVEL 1: First Turn — Rotate one windmill to redirect wind down
     // ------------------------------------------------------------------
     {
       id: 1,
-      title: "First Breeze",
+      title: "First Turn",
       parTime: 10,
       emitters: [
-        { id: "e1", x: 150, y: 240, angleDeg: 0, width: 66, range: 1050, strength: 1.05, rayCount: 7 },
-      ],
-      vanes: [
-        { id: "v1", x: 640, y: 240, angleDeg: 6, length: 136, movable: false, rotatable: true, channel: "brass" },
+        { id: "e1", x: 145, y: 240, angleDeg: 0, width: 64, range: 900, strength: 1.05 },
       ],
       windmills: [
-        { id: "w1", x: 640, y: 500, radius: 56, blades: 5, channel: "teal", isGoal: true, chargeTime: 1.3 },
+        {
+          id: "w1",
+          x: 600,
+          y: 240,
+          radius: 52,
+          blades: 5,
+          channel: "teal",
+          canRedirect: true,
+          windAngleDeg: 0, // starts pointing into the right wall
+          redirectRange: 640,
+        },
+        {
+          id: "d1",
+          x: 600,
+          y: 505,
+          radius: 54,
+          blades: 5,
+          channel: "teal",
+          isGoal: true,
+          intakeDeg: 90, // must receive wind travelling DOWN
+          chargeTime: 1.25,
+        },
       ],
       obstacles: [
-        { id: "o1", kind: "wall", x: 80, y: 590, w: 1040, h: 34, style: "wood" },
-        { id: "o2", kind: "wall", x: 80, y: 286, w: 96, h: 304, style: "slate" },
-        { id: "o3", kind: "wall", x: 860, y: 170, w: 42, h: 420, style: "terracotta" },
+        { id: "o1", kind: "wall", x: 80, y: 592, w: 1040, h: 34, style: "wood" },
+        { id: "o2", kind: "wall", x: 80, y: 286, w: 100, h: 306, style: "slate" },
+        { id: "o3", kind: "wall", x: 830, y: 140, w: 46, h: 452, style: "terracotta" },
       ],
       gears: [
-        { id: "gr1", x: 726, y: 536, radius: 28, teeth: 10, linkedWindmill: "w1", ratio: -1.1, tint: "brass" },
-        { id: "gr2", x: 556, y: 536, radius: 24, teeth: 8, linkedWindmill: "w1", ratio: 1.25, tint: "teal" },
+        { id: "gr1", x: 690, y: 540, radius: 28, teeth: 10, linkedWindmill: "d1", ratio: -1.1, tint: "brass" },
+        { id: "gr2", x: 510, y: 540, radius: 24, teeth: 8, linkedWindmill: "d1", ratio: 1.25, tint: "teal" },
       ],
       hints: [
-        { type: "vane", id: "v1", x: 640, y: 240, angleDeg: 45 },
+        { type: "windmill", id: "w1", x: 600, y: 240, angleDeg: 90 },
       ],
     },
 
     // ------------------------------------------------------------------
-    // LEVEL 2: Over the Wall — Bounce breeze up and over a central tower
+    // LEVEL 2: Twin Turns — Chain 3 windmills up and over a central wall
     // ------------------------------------------------------------------
     {
       id: 2,
-      title: "Over the Wall",
+      title: "Twin Turns",
       parTime: 16,
       emitters: [
-        { id: "e1", x: 130, y: 510, angleDeg: 0, width: 64, range: 1750, strength: 1.08, rayCount: 7 },
-      ],
-      vanes: [
-        { id: "v1", x: 340, y: 390, angleDeg: -10, length: 128, movable: true, rotatable: true, channel: "brass" },
-        { id: "v2", x: 370, y: 205, angleDeg: -12, length: 128, movable: true, rotatable: true, channel: "brass" },
-        // Fixed upper-right bounce vane guides the overhead breeze down into the dynamo
-        { id: "v3", x: 920, y: 190, angleDeg: 45, length: 132, movable: false, rotatable: false, channel: "teal" },
+        { id: "e1", x: 125, y: 495, angleDeg: 0, width: 64, range: 640, strength: 1.06 },
       ],
       windmills: [
-        { id: "w1", x: 920, y: 470, radius: 55, blades: 5, channel: "teal", isGoal: true, chargeTime: 1.35 },
+        {
+          id: "w1",
+          x: 305,
+          y: 495,
+          radius: 50,
+          blades: 4,
+          channel: "teal",
+          canRedirect: true,
+          windAngleDeg: 0, // blocked by central wall -> turn to -90 (UP)
+          redirectRange: 620,
+        },
+        {
+          id: "w2",
+          x: 305,
+          y: 195,
+          radius: 50,
+          blades: 4,
+          channel: "amber",
+          canRedirect: true,
+          windAngleDeg: 180, // turn to 0 (RIGHT)
+          redirectRange: 760,
+        },
+        {
+          id: "w3",
+          x: 910,
+          y: 195,
+          radius: 50,
+          blades: 4,
+          channel: "teal",
+          canRedirect: true,
+          windAngleDeg: 0, // turn to 90 (DOWN)
+          redirectRange: 620,
+        },
+        {
+          id: "d1",
+          x: 910,
+          y: 490,
+          radius: 54,
+          blades: 5,
+          channel: "teal",
+          isGoal: true,
+          intakeDeg: 90,
+          chargeTime: 1.3,
+        },
       ],
       obstacles: [
-        { id: "o1", kind: "wall", x: 80, y: 590, w: 1040, h: 34, style: "wood" },
-        { id: "o2", kind: "wall", x: 560, y: 290, w: 54, h: 300, style: "slate" },
-        { id: "o3", kind: "wall", x: 614, y: 455, w: 140, h: 32, style: "terracotta" },
+        { id: "o1", kind: "wall", x: 80, y: 592, w: 1040, h: 34, style: "wood" },
+        { id: "o2", kind: "wall", x: 555, y: 290, w: 54, h: 302, style: "slate" },
+        { id: "o3", kind: "wall", x: 609, y: 452, w: 130, h: 30, style: "terracotta" },
       ],
       gears: [
-        { id: "gr1", x: 1005, y: 525, radius: 28, teeth: 10, linkedWindmill: "w1", ratio: 1.0, tint: "brass" },
+        { id: "gr1", x: 998, y: 536, radius: 28, teeth: 10, linkedWindmill: "d1", ratio: 1.0, tint: "brass" },
       ],
       hints: [
-        { type: "vane", id: "v1", x: 340, y: 510, angleDeg: -45 },
-        { type: "vane", id: "v2", x: 340, y: 190, angleDeg: -45 },
+        { type: "windmill", id: "w1", x: 305, y: 495, angleDeg: -90 },
+        { type: "windmill", id: "w2", x: 305, y: 195, angleDeg: 0 },
+        { type: "windmill", id: "w3", x: 910, y: 195, angleDeg: 90 },
       ],
     },
 
     // ------------------------------------------------------------------
-    // LEVEL 3: Relay Boost — Spin a relay windmill to power a booster fan
+    // LEVEL 3: Around the Tower — Loop wind clockwise through a damper & grate
     // ------------------------------------------------------------------
     {
       id: 3,
-      title: "Relay Boost",
-      parTime: 18,
+      title: "Around the Tower",
+      parTime: 22,
       emitters: [
-        { id: "e1", x: 130, y: 500, angleDeg: 0, width: 64, range: 960, strength: 1.05 },
-        {
-          id: "b1",
-          x: 520,
-          y: 210,
-          angleDeg: 0,
-          width: 64,
-          range: 920,
-          strength: 1.08,
-          isBooster: true,
-          triggerChannel: "teal",
-          channel: "teal",
-        },
-      ],
-      vanes: [
-        { id: "v1", x: 310, y: 500, angleDeg: -8, length: 130, movable: false, rotatable: true, channel: "teal" },
-        { id: "v2", x: 890, y: 210, angleDeg: -10, length: 130, movable: true, rotatable: true, channel: "amber" },
+        { id: "e1", x: 118, y: 340, angleDeg: 0, width: 62, range: 520, strength: 1.08 },
       ],
       windmills: [
-        { id: "w1", x: 310, y: 210, radius: 52, blades: 4, channel: "teal", isGoal: false, outputChannel: "teal" },
-        { id: "w2", x: 890, y: 480, radius: 56, blades: 5, channel: "amber", isGoal: true, chargeTime: 1.35 },
+        {
+          id: "w1",
+          x: 280,
+          y: 340,
+          radius: 48,
+          blades: 4,
+          channel: "teal",
+          canRedirect: true,
+          windAngleDeg: 0, // blocked by tower -> turn to -90 (UP)
+          redirectRange: 480,
+        },
+        {
+          id: "w2",
+          x: 280,
+          y: 155,
+          radius: 48,
+          blades: 4,
+          channel: "amber",
+          canRedirect: true,
+          windAngleDeg: 90, // turn to 0 (RIGHT) through damper
+          redirectRange: 800,
+        },
+        {
+          id: "w3",
+          x: 915,
+          y: 155,
+          radius: 48,
+          blades: 4,
+          channel: "coral",
+          canRedirect: true,
+          windAngleDeg: 0, // turn to 90 (DOWN) through grate
+          redirectRange: 540,
+        },
+        {
+          id: "w4",
+          x: 915,
+          y: 495,
+          radius: 48,
+          blades: 4,
+          channel: "emerald",
+          canRedirect: true,
+          windAngleDeg: 90, // turn to 180 (LEFT) into dynamo intake!
+          redirectRange: 540,
+        },
+        {
+          id: "d1",
+          x: 600,
+          y: 495,
+          radius: 52,
+          blades: 5,
+          channel: "emerald",
+          isGoal: true,
+          intakeDeg: 180, // wind MUST travel LEFT into right-side mouth!
+          chargeTime: 1.35,
+        },
       ],
       obstacles: [
-        { id: "o1", kind: "wall", x: 80, y: 590, w: 1040, h: 34, style: "wood" },
-        { id: "o2", kind: "wall", x: 640, y: 315, w: 46, h: 275, style: "slate" },
-        { id: "o3", kind: "wall", x: 100, y: 330, w: 96, h: 26, style: "terracotta" },
-      ],
-      conduits: [
-        { points: [[310, 210], [520, 210]], channel: "teal", triggerChannel: "teal" },
+        { id: "o1", kind: "wall", x: 80, y: 592, w: 1040, h: 34, style: "wood" },
+        // Central tower
+        { id: "o2", kind: "wall", x: 475, y: 245, w: 250, h: 165, style: "slate" },
+        // One-way damper passes rightward wind effortlessly
+        { id: "dmp1", kind: "damper", x: 585, y: 95, w: 30, h: 120, passDir: "right" },
+        // Grate lets downward breeze whistle right through
+        { id: "grt1", kind: "grate", x: 845, y: 278, w: 140, h: 22 },
       ],
       gears: [
-        { id: "gr1", x: 405, y: 210, radius: 22, teeth: 8, linkedWindmill: "w1", ratio: 1.2, tint: "teal" },
-        { id: "gr2", x: 974, y: 530, radius: 28, teeth: 10, linkedWindmill: "w2", ratio: -1.1, tint: "amber" },
+        { id: "gr1", x: 600, y: 328, radius: 42, teeth: 12, linkedWindmill: "d1", ratio: -0.9, tint: "brass" },
       ],
       hints: [
-        { type: "vane", id: "v1", x: 310, y: 500, angleDeg: -45 },
-        { type: "vane", id: "v2", x: 890, y: 210, angleDeg: 45 },
+        { type: "windmill", id: "w1", x: 280, y: 340, angleDeg: -90 },
+        { type: "windmill", id: "w2", x: 280, y: 155, angleDeg: 0 },
+        { type: "windmill", id: "w3", x: 915, y: 155, angleDeg: 90 },
+        { type: "windmill", id: "w4", x: 915, y: 495, angleDeg: 180 },
       ],
     },
 
     // ------------------------------------------------------------------
-    // LEVEL 4: Blast Gate — Aim the lower blower to raise the upper gate
+    // LEVEL 4: Gatekeeper — Redirect lower wind to open the upper gate
     // ------------------------------------------------------------------
     {
       id: 4,
-      title: "Blast Gate",
-      parTime: 20,
+      title: "Gatekeeper",
+      parTime: 22,
       emitters: [
-        { id: "e1", x: 140, y: 490, angleDeg: -38, rotatable: true, minAngleDeg: -65, maxAngleDeg: 35, width: 62, range: 760, strength: 1.05 },
-        { id: "e2", x: 140, y: 215, angleDeg: 0, width: 64, range: 1080, strength: 1.08 },
-      ],
-      vanes: [
-        { id: "v1", x: 930, y: 290, angleDeg: 0, length: 132, movable: true, rotatable: true, channel: "amber" },
+        { id: "e1", x: 120, y: 490, angleDeg: 0, width: 62, range: 640, strength: 1.06 },
+        { id: "e2", x: 120, y: 210, angleDeg: 0, width: 64, range: 980, strength: 1.08 },
       ],
       windmills: [
-        { id: "w1", x: 440, y: 490, radius: 50, blades: 4, channel: "teal", isGoal: false, outputChannel: "teal" },
-        { id: "w2", x: 930, y: 485, radius: 56, blades: 5, channel: "amber", isGoal: true, chargeTime: 1.35 },
+        {
+          id: "w1",
+          x: 295,
+          y: 490,
+          radius: 48,
+          blades: 4,
+          channel: "teal",
+          canRedirect: true,
+          windAngleDeg: -90, // turn to 0 (RIGHT) to spin relay w_rel!
+          redirectRange: 520,
+        },
+        {
+          id: "w_rel",
+          x: 525,
+          y: 490,
+          radius: 48,
+          blades: 4,
+          channel: "teal",
+          canRedirect: false,
+          outputChannel: "teal",
+          intakeDeg: 0,
+        },
+        {
+          id: "w2",
+          x: 900,
+          y: 210,
+          radius: 50,
+          blades: 4,
+          channel: "amber",
+          canRedirect: true,
+          windAngleDeg: -45, // turn to 90 (DOWN) to charge dynamo!
+          redirectRange: 540,
+        },
+        {
+          id: "d1",
+          x: 900,
+          y: 490,
+          radius: 54,
+          blades: 5,
+          channel: "amber",
+          isGoal: true,
+          intakeDeg: 90,
+          chargeTime: 1.35,
+        },
       ],
       gates: [
-        { id: "g1", x: 660, y: 120, w: 34, h: 190, openDx: 0, openDy: -175, triggerChannel: "teal", channel: "teal" },
+        { id: "g1", x: 645, y: 115, w: 34, h: 195, openDx: 0, openDy: -180, triggerChannel: "teal", channel: "teal" },
       ],
       obstacles: [
-        { id: "o1", kind: "wall", x: 80, y: 590, w: 1040, h: 34, style: "wood" },
-        { id: "o2", kind: "wall", x: 80, y: 310, w: 614, h: 34, style: "slate" },
-        { id: "o3", kind: "wall", x: 660, y: 310, w: 34, h: 280, style: "slate" },
+        { id: "o1", kind: "wall", x: 80, y: 592, w: 1040, h: 34, style: "wood" },
+        { id: "o2", kind: "wall", x: 80, y: 310, w: 599, h: 34, style: "slate" },
+        { id: "o3", kind: "wall", x: 645, y: 310, w: 34, h: 282, style: "slate" },
       ],
       conduits: [
-        { points: [[440, 490], [580, 490], [580, 215], [660, 215]], channel: "teal", triggerChannel: "teal" },
+        { points: [[525, 490], [600, 490], [600, 212], [645, 212]], channel: "teal", triggerChannel: "teal" },
       ],
       gears: [
-        { id: "gr1", x: 625, y: 132, radius: 22, teeth: 8, linkedWindmill: "w1", ratio: 1.4, tint: "teal" },
-        { id: "gr2", x: 1018, y: 525, radius: 28, teeth: 10, linkedWindmill: "w2", ratio: 1.0, tint: "amber" },
+        { id: "gr1", x: 610, y: 132, radius: 22, teeth: 8, linkedWindmill: "w_rel", ratio: 1.4, tint: "teal" },
+        { id: "gr2", x: 988, y: 530, radius: 28, teeth: 10, linkedWindmill: "d1", ratio: 1.0, tint: "amber" },
       ],
       hints: [
-        { type: "emitter", id: "e1", x: 140, y: 490, angleDeg: 0 },
-        { type: "vane", id: "v1", x: 930, y: 215, angleDeg: 45 },
+        { type: "windmill", id: "w1", x: 295, y: 490, angleDeg: 0 },
+        { type: "windmill", id: "w2", x: 900, y: 210, angleDeg: 90 },
       ],
     },
 
     // ------------------------------------------------------------------
-    // LEVEL 5: Grates & Valves — Dual dynamos with valve switch & damper
+    // LEVEL 5: Split & Switch — Valve, damper, grate & twin dynamos
     // ------------------------------------------------------------------
     {
       id: 5,
-      title: "Grates & Valves",
-      parTime: 24,
+      title: "Split & Switch",
+      parTime: 26,
       emitters: [
-        { id: "e1", x: 120, y: 195, angleDeg: 0, width: 64, range: 1080, strength: 1.08 },
-        { id: "e2", x: 120, y: 495, angleDeg: 0, width: 64, range: 1120, strength: 1.08 },
+        { id: "e1", x: 115, y: 200, angleDeg: 0, width: 64, range: 820, strength: 1.08 },
+        { id: "e2", x: 115, y: 495, angleDeg: 0, width: 64, range: 820, strength: 1.08 },
       ],
       valves: [
-        { id: "sw1", x: 240, y: 345, radius: 26, initialOn: false, outputChannel: "violet", channel: "violet" },
-      ],
-      vanes: [
-        { id: "v1", x: 660, y: 495, angleDeg: 0, length: 126, movable: true, rotatable: true, channel: "amber" },
-        { id: "v2", x: 660, y: 345, angleDeg: 0, length: 126, movable: true, rotatable: true, channel: "amber" },
+        { id: "sw1", x: 240, y: 350, radius: 26, initialOn: false, outputChannel: "violet", channel: "violet" },
       ],
       windmills: [
-        { id: "w1", x: 960, y: 195, radius: 52, blades: 5, channel: "teal", isGoal: true, chargeTime: 1.45 },
-        { id: "w2", x: 960, y: 345, radius: 52, blades: 5, channel: "amber", isGoal: true, chargeTime: 1.45 },
+        {
+          id: "w1",
+          x: 700,
+          y: 200,
+          radius: 48,
+          blades: 4,
+          channel: "teal",
+          canRedirect: true,
+          windAngleDeg: -90, // turn to 0 (RIGHT) into D1
+          redirectRange: 480,
+        },
+        {
+          id: "w2",
+          x: 645,
+          y: 495,
+          radius: 48,
+          blades: 4,
+          channel: "amber",
+          canRedirect: true,
+          windAngleDeg: 0, // blocked by wall -> turn to -90 (UP)
+          redirectRange: 380,
+        },
+        {
+          id: "w3",
+          x: 645,
+          y: 350,
+          radius: 48,
+          blades: 4,
+          channel: "amber",
+          canRedirect: true,
+          windAngleDeg: 180, // turn to 0 (RIGHT) into D2
+          redirectRange: 540,
+        },
+        {
+          id: "d1",
+          x: 990,
+          y: 200,
+          radius: 50,
+          blades: 5,
+          channel: "teal",
+          isGoal: true,
+          intakeDeg: 0,
+          chargeTime: 1.4,
+        },
+        {
+          id: "d2",
+          x: 990,
+          y: 350,
+          radius: 50,
+          blades: 5,
+          channel: "amber",
+          isGoal: true,
+          intakeDeg: 0,
+          chargeTime: 1.4,
+        },
       ],
       gates: [
-        { id: "g1", x: 560, y: 115, w: 32, h: 160, openDx: 0, openDy: -145, triggerChannel: "violet", channel: "violet" },
+        { id: "g1", x: 405, y: 115, w: 32, h: 170, openDx: 0, openDy: -155, triggerChannel: "violet", channel: "violet" },
       ],
       obstacles: [
-        { id: "o1", kind: "wall", x: 80, y: 590, w: 1040, h: 34, style: "wood" },
-        // One-way damper passes rightward wind effortlessly
-        { id: "d1", kind: "damper", x: 300, y: 135, w: 30, h: 120, passDir: "right" },
-        // Tall brass grate divides the workshop while letting wind whistle right through
-        { id: "grt1", kind: "grate", x: 430, y: 110, w: 26, h: 480 },
-        // Solid blocker forces lower wind to bounce up through v1 -> v2
-        { id: "o2", kind: "wall", x: 810, y: 410, w: 42, h: 180, style: "terracotta" },
-        { id: "o3", kind: "wall", x: 560, y: 275, w: 32, h: 24, style: "slate" },
+        { id: "o1", kind: "wall", x: 80, y: 592, w: 1040, h: 34, style: "wood" },
+        { id: "dmp1", kind: "damper", x: 525, y: 140, w: 30, h: 120, passDir: "right" },
+        { id: "grt1", kind: "grate", x: 455, y: 340, w: 26, h: 252 },
+        { id: "o2", kind: "wall", x: 830, y: 415, w: 42, h: 177, style: "terracotta" },
+        { id: "o3", kind: "wall", x: 405, y: 285, w: 32, h: 24, style: "slate" },
       ],
       conduits: [
-        { points: [[240, 345], [340, 345], [340, 195], [560, 195]], channel: "violet", triggerChannel: "violet" },
+        { points: [[240, 350], [335, 350], [335, 200], [405, 200]], channel: "violet", triggerChannel: "violet" },
       ],
       gears: [
-        { id: "gr1", x: 1042, y: 238, radius: 24, teeth: 9, linkedWindmill: "w1", ratio: 1.1, tint: "teal" },
-        { id: "gr2", x: 1042, y: 388, radius: 24, teeth: 9, linkedWindmill: "w2", ratio: -1.1, tint: "amber" },
+        { id: "gr1", x: 1068, y: 240, radius: 22, teeth: 8, linkedWindmill: "d1", ratio: 1.1, tint: "teal" },
+        { id: "gr2", x: 1068, y: 390, radius: 22, teeth: 8, linkedWindmill: "d2", ratio: -1.1, tint: "amber" },
       ],
       hints: [
-        { type: "valve", id: "sw1", x: 240, y: 345 },
-        { type: "vane", id: "v1", x: 660, y: 495, angleDeg: -45 },
-        { type: "vane", id: "v2", x: 660, y: 345, angleDeg: -45 },
+        { type: "valve", id: "sw1", x: 240, y: 350 },
+        { type: "windmill", id: "w1", x: 700, y: 200, angleDeg: 0 },
+        { type: "windmill", id: "w2", x: 645, y: 495, angleDeg: -90 },
+        { type: "windmill", id: "w3", x: 645, y: 350, angleDeg: 0 },
       ],
     },
 
     // ------------------------------------------------------------------
-    // LEVEL 6: Rolling Pressure — Push the brass orb onto the pad with wind
+    // LEVEL 6: Wind & Stone — Redirect wind to roll a brass orb onto a pad
     // ------------------------------------------------------------------
     {
       id: 6,
-      title: "Rolling Pressure",
-      parTime: 26,
+      title: "Wind & Stone",
+      parTime: 28,
       emitters: [
-        { id: "e1", x: 115, y: 215, angleDeg: 0, width: 62, range: 1650, strength: 1.1 },
-        { id: "e2", x: 430, y: 215, angleDeg: 0, width: 64, range: 900, strength: 1.08 },
+        { id: "e1", x: 118, y: 210, angleDeg: 0, width: 62, range: 520, strength: 1.08 },
+        { id: "e2", x: 425, y: 210, angleDeg: 0, width: 64, range: 780, strength: 1.08 },
       ],
-      vanes: [
-        { id: "v1", x: 245, y: 300, angleDeg: 10, length: 124, movable: true, rotatable: true, channel: "coral" },
-        { id: "v2", x: 255, y: 465, angleDeg: 0, length: 124, movable: true, rotatable: true, channel: "coral" },
+      windmills: [
+        {
+          id: "w1",
+          x: 265,
+          y: 210,
+          radius: 46,
+          blades: 4,
+          channel: "coral",
+          canRedirect: true,
+          windAngleDeg: 0, // blocked by wall -> turn to 90 (DOWN)
+          redirectRange: 520,
+        },
+        {
+          id: "w2",
+          x: 265,
+          y: 524,
+          radius: 44,
+          blades: 4,
+          channel: "coral",
+          canRedirect: true,
+          windAngleDeg: 180, // turn to 0 (RIGHT) to push orb!
+          redirectWidth: 58,
+          redirectRange: 800,
+          redirectStrength: 1.15,
+        },
+        {
+          id: "w3",
+          x: 960,
+          y: 210,
+          radius: 50,
+          blades: 4,
+          channel: "emerald",
+          canRedirect: true,
+          windAngleDeg: 180, // turn to 90 (DOWN) into dynamo!
+          redirectRange: 520,
+        },
+        {
+          id: "d1",
+          x: 960,
+          y: 482,
+          radius: 52,
+          blades: 5,
+          channel: "emerald",
+          isGoal: true,
+          intakeDeg: 90,
+          chargeTime: 1.35,
+        },
       ],
       orbs: [
-        { id: "orb1", x: 420, y: 550, radius: 22, channel: "coral" },
+        { id: "orb1", x: 430, y: 550, radius: 22, channel: "coral" },
       ],
       pads: [
         { id: "p1", x: 780, y: 558, w: 86, h: 16, outputChannel: "coral", channel: "coral" },
       ],
-      windmills: [
-        { id: "w1", x: 970, y: 215, radius: 55, blades: 5, channel: "emerald", isGoal: true, chargeTime: 1.35 },
-      ],
       gates: [
-        { id: "g1", x: 685, y: 120, w: 34, h: 190, openDx: 0, openDy: -175, triggerChannel: "coral", channel: "coral" },
+        { id: "g1", x: 660, y: 115, w: 34, h: 195, openDx: 0, openDy: -180, triggerChannel: "coral", channel: "coral" },
       ],
       obstacles: [
-        // Main rolling floor track
         { id: "o1", kind: "wall", x: 80, y: 574, w: 1040, h: 38, style: "wood" },
-        // Left backstop so orb can't roll out left
         { id: "o2", kind: "wall", x: 80, y: 440, w: 34, h: 134, style: "slate" },
-        // Grate stop right past the pressure pad: stops orb, lets wind pass!
         { id: "grt1", kind: "grate", x: 874, y: 460, w: 24, h: 114 },
-        // Upper divider housing emitter e2
-        { id: "o3", kind: "wall", x: 350, y: 115, w: 36, h: 205, style: "slate" },
-        { id: "o4", kind: "wall", x: 350, y: 310, w: 369, h: 30, style: "terracotta" },
+        { id: "o3", kind: "wall", x: 355, y: 115, w: 36, h: 205, style: "slate" },
+        { id: "o4", kind: "wall", x: 355, y: 310, w: 339, h: 30, style: "terracotta" },
       ],
       conduits: [
-        { points: [[823, 558], [823, 410], [702, 410], [702, 310]], channel: "coral", triggerChannel: "coral" },
+        { points: [[823, 558], [823, 410], [677, 410], [677, 310]], channel: "coral", triggerChannel: "coral" },
       ],
       gears: [
-        { id: "gr1", x: 1052, y: 262, radius: 24, teeth: 8, linkedWindmill: "w1", ratio: 1.15, tint: "emerald" },
+        { id: "gr1", x: 1046, y: 525, radius: 24, teeth: 8, linkedWindmill: "d1", ratio: 1.15, tint: "emerald" },
       ],
       hints: [
-        { type: "vane", id: "v1", x: 240, y: 215, angleDeg: 45 },
-        { type: "vane", id: "v2", x: 240, y: 540, angleDeg: 45 },
+        { type: "windmill", id: "w1", x: 265, y: 210, angleDeg: 90 },
+        { type: "windmill", id: "w2", x: 265, y: 524, angleDeg: 0 },
+        { type: "windmill", id: "w3", x: 960, y: 210, angleDeg: 90 },
       ],
     },
 
     // ------------------------------------------------------------------
-    // LEVEL 7: Counterflow — Chain booster, damper, gate & twin dynamos
+    // LEVEL 7: Crosswind — Diagonal 45° windmill redirection & dual dynamos
     // ------------------------------------------------------------------
     {
       id: 7,
-      title: "Counterflow",
-      parTime: 28,
+      title: "Crosswind",
+      parTime: 30,
       emitters: [
-        { id: "e1", x: 115, y: 185, angleDeg: 0, width: 62, range: 960, strength: 1.08 },
-        {
-          id: "b1",
-          x: 425,
-          y: 185,
-          angleDeg: 0,
-          width: 64,
-          range: 920,
-          strength: 1.12,
-          isBooster: true,
-          triggerChannel: "teal",
-          channel: "teal",
-        },
-        { id: "e2", x: 1085, y: 515, angleDeg: 180, width: 64, range: 1040, strength: 1.08 },
+        { id: "e1", x: 115, y: 195, angleDeg: 0, width: 62, range: 520, strength: 1.08 },
+        { id: "e2", x: 1090, y: 510, angleDeg: 180, width: 62, range: 580, strength: 1.08 },
       ],
-      vanes: [
-        { id: "v1", x: 255, y: 185, angleDeg: -5, length: 124, movable: false, rotatable: true, channel: "teal" },
-        { id: "v2", x: 860, y: 185, angleDeg: 0, length: 124, movable: true, rotatable: true, channel: "amber" },
-        { id: "v3", x: 580, y: 515, angleDeg: 0, length: 124, movable: true, rotatable: true, channel: "emerald" },
+      valves: [
+        { id: "sw1", x: 155, y: 425, radius: 26, initialOn: false, outputChannel: "violet", channel: "violet" },
       ],
       windmills: [
-        { id: "w1", x: 255, y: 465, radius: 52, blades: 4, channel: "teal", isGoal: false, outputChannel: "teal" },
-        { id: "w2", x: 860, y: 365, radius: 50, blades: 5, channel: "amber", isGoal: true, chargeTime: 1.5 },
-        { id: "w3", x: 580, y: 335, radius: 50, blades: 5, channel: "emerald", isGoal: true, chargeTime: 1.5 },
+        {
+          id: "w1",
+          x: 285,
+          y: 195,
+          radius: 48,
+          blades: 4,
+          channel: "amber",
+          canRedirect: true,
+          windAngleDeg: 0, // aim 45° diagonal down-right to w2!
+          redirectRange: 540,
+        },
+        {
+          id: "w2",
+          x: 520,
+          y: 430,
+          radius: 48,
+          blades: 4,
+          channel: "amber",
+          canRedirect: true,
+          windAngleDeg: 90, // aim -45° diagonal up-right to D1!
+          redirectRange: 540,
+        },
+        {
+          id: "w3",
+          x: 740,
+          y: 510,
+          radius: 48,
+          blades: 4,
+          channel: "emerald",
+          canRedirect: true,
+          windAngleDeg: 180, // aim -45° diagonal up-right to D2!
+          redirectRange: 560,
+        },
+        {
+          id: "d1",
+          x: 740,
+          y: 210,
+          radius: 50,
+          blades: 5,
+          channel: "amber",
+          isGoal: true,
+          intakeDeg: -45, // must receive UP-RIGHT diagonal wind!
+          chargeTime: 1.45,
+        },
+        {
+          id: "d2",
+          x: 965,
+          y: 285,
+          radius: 50,
+          blades: 5,
+          channel: "emerald",
+          isGoal: true,
+          intakeDeg: -45, // must receive UP-RIGHT diagonal wind!
+          chargeTime: 1.45,
+        },
       ],
       gates: [
-        { id: "g1", x: 715, y: 425, w: 34, h: 165, openDx: 0, openDy: -155, triggerChannel: "teal", channel: "teal" },
+        { id: "g1", x: 960, y: 445, w: 32, h: 145, openDx: 0, openDy: 140, triggerChannel: "violet", channel: "violet" },
       ],
       obstacles: [
-        { id: "o1", kind: "wall", x: 80, y: 590, w: 1040, h: 34, style: "wood" },
-        // Damper allows booster flow right, blocks reverse air
-        { id: "d1", kind: "damper", x: 640, y: 125, w: 32, h: 120, passDir: "right" },
-        // Mid separator pillar
-        { id: "o2", kind: "wall", x: 400, y: 295, w: 42, h: 295, style: "slate" },
-        { id: "o3", kind: "wall", x: 965, y: 115, w: 38, h: 320, style: "terracotta" },
+        { id: "o1", kind: "wall", x: 80, y: 592, w: 1040, h: 34, style: "wood" },
+        { id: "o2", kind: "wall", x: 470, y: 105, w: 40, h: 185, style: "slate" },
+        { id: "o3", kind: "wall", x: 255, y: 445, w: 44, h: 147, style: "terracotta" },
       ],
       conduits: [
-        { points: [[255, 465], [345, 465], [345, 185], [425, 185]], channel: "teal", triggerChannel: "teal" },
-        { points: [[345, 465], [345, 508], [715, 508]], channel: "teal", triggerChannel: "teal" },
+        { points: [[155, 425], [155, 558], [918, 558], [918, 518], [960, 518]], channel: "violet", triggerChannel: "violet" },
       ],
       gears: [
-        { id: "gr1", x: 350, y: 185, radius: 22, teeth: 8, linkedWindmill: "w1", ratio: 1.25, tint: "teal" },
-        { id: "gr2", x: 936, y: 365, radius: 22, teeth: 8, linkedWindmill: "w2", ratio: -1.1, tint: "amber" },
+        { id: "gr1", x: 814, y: 168, radius: 22, teeth: 8, linkedWindmill: "d1", ratio: 1.1, tint: "amber" },
+        { id: "gr2", x: 1040, y: 245, radius: 22, teeth: 8, linkedWindmill: "d2", ratio: -1.1, tint: "emerald" },
       ],
       hints: [
-        { type: "vane", id: "v1", x: 255, y: 185, angleDeg: 45 },
-        { type: "vane", id: "v2", x: 860, y: 185, angleDeg: 45 },
-        { type: "vane", id: "v3", x: 580, y: 515, angleDeg: 45 },
+        { type: "valve", id: "sw1", x: 155, y: 425 },
+        { type: "windmill", id: "w1", x: 285, y: 195, angleDeg: 45 },
+        { type: "windmill", id: "w2", x: 520, y: 430, angleDeg: -45 },
+        { type: "windmill", id: "w3", x: 740, y: 510, angleDeg: -45 },
       ],
     },
 
@@ -327,15 +587,15 @@
       parTime: 36,
       emitters: [
         { id: "e1", x: 115, y: 552, angleDeg: 0, width: 58, range: 900, strength: 1.15 },
-        { id: "e2", x: 115, y: 185, angleDeg: 0, width: 64, range: 1550, strength: 1.1 },
+        { id: "e2", x: 115, y: 185, angleDeg: 0, width: 64, range: 760, strength: 1.1 },
         {
           id: "b1",
-          x: 960,
+          x: 955,
           y: 520,
           angleDeg: -90,
           width: 62,
-          range: 900,
-          strength: 1.12,
+          range: 520,
+          strength: 1.14,
           isBooster: true,
           triggerChannel: "coral",
           channel: "coral",
@@ -344,51 +604,95 @@
       valves: [
         { id: "sw1", x: 145, y: 345, radius: 26, initialOn: false, outputChannel: "violet", channel: "violet" },
       ],
-      vanes: [
-        { id: "v1", x: 615, y: 245, angleDeg: -10, length: 122, movable: true, rotatable: true, channel: "teal" },
-        { id: "v2", x: 615, y: 380, angleDeg: 10, length: 122, movable: true, rotatable: true, channel: "teal" },
-        { id: "v3", x: 960, y: 185, angleDeg: 6, length: 122, movable: false, rotatable: true, channel: "amber" },
+      windmills: [
+        {
+          id: "w1",
+          x: 575,
+          y: 185,
+          radius: 48,
+          blades: 4,
+          channel: "teal",
+          canRedirect: true,
+          windAngleDeg: 0, // turn to 90 (DOWN) to w2!
+          redirectRange: 440,
+        },
+        {
+          id: "w2",
+          x: 575,
+          y: 365,
+          radius: 48,
+          blades: 4,
+          channel: "teal",
+          canRedirect: true,
+          windAngleDeg: -90, // turn to 0 (RIGHT) into D1!
+          redirectRange: 420,
+        },
+        {
+          id: "w3",
+          x: 955,
+          y: 185,
+          radius: 48,
+          blades: 4,
+          channel: "amber",
+          canRedirect: true,
+          windAngleDeg: 180, // turn to 0 (RIGHT) into D2!
+          redirectRange: 380,
+        },
+        {
+          id: "d1",
+          x: 780,
+          y: 365,
+          radius: 50,
+          blades: 5,
+          channel: "teal",
+          isGoal: true,
+          intakeDeg: 0,
+          chargeTime: 1.5,
+        },
+        {
+          id: "d2",
+          x: 1090,
+          y: 185,
+          radius: 48,
+          blades: 5,
+          channel: "amber",
+          isGoal: true,
+          intakeDeg: 0,
+          chargeTime: 1.5,
+        },
       ],
       orbs: [
         { id: "orb1", x: 350, y: 556, radius: 22, channel: "coral" },
       ],
       pads: [
-        { id: "p1", x: 660, y: 564, w: 86, h: 16, outputChannel: "coral", channel: "coral" },
-      ],
-      windmills: [
-        { id: "w1", x: 805, y: 365, radius: 50, blades: 5, channel: "teal", isGoal: true, chargeTime: 1.55 },
-        { id: "w2", x: 1085, y: 185, radius: 48, blades: 5, channel: "amber", isGoal: true, chargeTime: 1.55 },
+        { id: "p1", x: 655, y: 564, w: 86, h: 16, outputChannel: "coral", channel: "coral" },
       ],
       gates: [
         { id: "g0", x: 225, y: 465, w: 30, h: 115, openDx: 0, openDy: -108, triggerChannel: "violet", channel: "violet" },
-        { id: "g1", x: 465, y: 105, w: 32, h: 165, openDx: 0, openDy: -150, triggerChannel: "coral", channel: "coral" },
+        { id: "g1", x: 425, y: 105, w: 32, h: 165, openDx: 0, openDy: -150, triggerChannel: "coral", channel: "coral" },
       ],
       obstacles: [
-        // Main rolling floor
         { id: "o1", kind: "wall", x: 75, y: 580, w: 1055, h: 36, style: "wood" },
-        // Grate catches orb cleanly right on the pressure pad
-        { id: "grt1", kind: "grate", x: 752, y: 485, w: 22, h: 95 },
-        // One-way damper on upper stream
-        { id: "d1", kind: "damper", x: 315, y: 125, w: 30, h: 120, passDir: "right" },
-        // Structural framing beams
+        { id: "grt1", kind: "grate", x: 748, y: 485, w: 22, h: 95 },
+        { id: "dmp1", kind: "damper", x: 295, y: 125, w: 30, h: 120, passDir: "right" },
         { id: "o2", kind: "wall", x: 225, y: 270, w: 30, h: 195, style: "slate" },
-        { id: "o3", kind: "wall", x: 465, y: 270, w: 32, h: 165, style: "terracotta" },
-        { id: "grt2", kind: "grate", x: 890, y: 395, w: 140, h: 20 },
+        { id: "o3", kind: "wall", x: 425, y: 270, w: 32, h: 165, style: "terracotta" },
+        { id: "grt2", kind: "grate", x: 885, y: 395, w: 140, h: 20 },
       ],
       conduits: [
         { points: [[145, 345], [240, 345], [240, 465]], channel: "violet", triggerChannel: "violet" },
-        { points: [[703, 564], [703, 520], [960, 520]], channel: "coral", triggerChannel: "coral" },
-        { points: [[703, 520], [481, 520], [481, 270]], channel: "coral", triggerChannel: "coral" },
+        { points: [[698, 564], [698, 520], [955, 520]], channel: "coral", triggerChannel: "coral" },
+        { points: [[698, 520], [441, 520], [441, 270]], channel: "coral", triggerChannel: "coral" },
       ],
       gears: [
-        { id: "gr1", x: 874, y: 328, radius: 22, teeth: 8, linkedWindmill: "w1", ratio: 1.2, tint: "teal" },
-        { id: "gr2", x: 1085, y: 266, radius: 22, teeth: 8, linkedWindmill: "w2", ratio: -1.15, tint: "amber" },
+        { id: "gr1", x: 856, y: 320, radius: 22, teeth: 8, linkedWindmill: "d1", ratio: 1.2, tint: "teal" },
+        { id: "gr2", x: 1090, y: 268, radius: 22, teeth: 8, linkedWindmill: "d2", ratio: -1.15, tint: "amber" },
       ],
       hints: [
         { type: "valve", id: "sw1", x: 145, y: 345 },
-        { type: "vane", id: "v1", x: 615, y: 185, angleDeg: 45 },
-        { type: "vane", id: "v2", x: 615, y: 365, angleDeg: 45 },
-        { type: "vane", id: "v3", x: 960, y: 185, angleDeg: -45 },
+        { type: "windmill", id: "w1", x: 575, y: 185, angleDeg: 90 },
+        { type: "windmill", id: "w2", x: 575, y: 365, angleDeg: 0 },
+        { type: "windmill", id: "w3", x: 955, y: 185, angleDeg: 0 },
       ],
     },
   ];

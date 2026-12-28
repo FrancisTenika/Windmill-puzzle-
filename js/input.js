@@ -13,9 +13,12 @@
 
       this.hovered = null;
       this.selected = null;
-      this.dragMode = null; // 'move' | 'rotateVane' | 'rotateEmitter' | null
+      this.dragMode = null; // 'move' | 'rotateVane' | 'rotateEmitter' | 'rotateWindmill' | null
       this.dragOffsetX = 0;
       this.dragOffsetY = 0;
+      this.downScreenX = 0;
+      this.downScreenY = 0;
+      this.didDragRotate = false;
       this.lastSnapDeg = null;
       this.pointerId = null;
 
@@ -44,6 +47,14 @@
 
     _hitTest(wx, wy, state) {
       // 1. Rotation handles first (generous touch radius)
+      for (let i = state.windmills.length - 1; i >= 0; i--) {
+        const wm = state.windmills[i];
+        if (!wm.rotatable) continue;
+        const knob = E.getWindmillKnobPos(wm);
+        if (M.dist(wx, wy, knob.x, knob.y) <= 22) {
+          return { entity: wm, part: "rotateWindmill", isKnob: true };
+        }
+      }
       for (let i = state.vanes.length - 1; i >= 0; i--) {
         const v = state.vanes[i];
         if (!v.rotatable) continue;
@@ -69,7 +80,16 @@
         }
       }
 
-      // 3. Vane bodies
+      // 3. Rotatable Redirector Windmill body (click = +45°, drag = aim!)
+      for (let i = state.windmills.length - 1; i >= 0; i--) {
+        const wm = state.windmills[i];
+        if (!wm.rotatable) continue;
+        if (M.dist(wx, wy, wm.x, wm.y) <= wm.radius + 10) {
+          return { entity: wm, part: "rotateWindmill", isKnob: false };
+        }
+      }
+
+      // 4. Vane bodies
       for (let i = state.vanes.length - 1; i >= 0; i--) {
         const v = state.vanes[i];
         if (!v.movable && !v.rotatable) continue;
@@ -80,7 +100,7 @@
         }
       }
 
-      // 4. Rotatable emitter body
+      // 5. Rotatable emitter body
       for (let i = state.emitters.length - 1; i >= 0; i--) {
         const em = state.emitters[i];
         if (!em.rotatable) continue;
@@ -119,7 +139,11 @@
       this.pointerId = e.pointerId;
       this.selected = hit.entity;
       this.dragMode = hit.part;
-      this.lastSnapDeg = Math.round(M.radToDeg(hit.entity.angle));
+      this.downScreenX = e.clientX;
+      this.downScreenY = e.clientY;
+      this.didDragRotate = false;
+      const startAng = hit.part === "rotateWindmill" ? hit.entity.windAngle : hit.entity.angle;
+      this.lastSnapDeg = Math.round(M.radToDeg(startAng || 0));
 
       if (hit.part === "move") {
         this.dragOffsetX = hit.entity.x - pt.x;
@@ -177,6 +201,19 @@
             this.lastSnapDeg = snapDeg;
           }
           ent.angle = ang;
+        } else if (this.dragMode === "rotateWindmill") {
+          const moveDist = Math.hypot(e.clientX - this.downScreenX, e.clientY - this.downScreenY);
+          if (moveDist > 6) {
+            this.didDragRotate = true;
+            let ang = Math.atan2(pt.y - ent.y, pt.x - ent.x);
+            ang = this._applyMagneticSnap(ang, e.shiftKey);
+            const snapDeg = Math.round(M.radToDeg(ang) / 15) * 15;
+            if (snapDeg !== this.lastSnapDeg) {
+              BW.Audio.playTick(1 + (Math.abs(snapDeg) % 45 === 0 ? 0.25 : 0));
+              this.lastSnapDeg = snapDeg;
+            }
+            ent.windAngle = ang;
+          }
         } else if (this.dragMode === "rotateEmitter") {
           let ang = Math.atan2(pt.y - ent.y, pt.x - ent.x);
           ang = this._applyMagneticSnap(ang, e.shiftKey);
@@ -207,14 +244,22 @@
 
       if (!hit) this.canvas.style.cursor = "default";
       else if (hit.part === "valve") this.canvas.style.cursor = "pointer";
+      else if (hit.part === "rotateWindmill") this.canvas.style.cursor = hit.isKnob ? "grab" : "pointer";
       else this.canvas.style.cursor = "grab";
     }
 
     _onUp(e) {
       if (this.pointerId !== null && e.pointerId !== this.pointerId) return;
+      // Short click on a rotatable windmill steps its wind direction cleanly by +45° (Shift = -45°)
+      if (this.dragMode === "rotateWindmill" && this.selected && !this.didDragRotate) {
+        const step = M.degToRad(e.shiftKey ? -45 : 45);
+        const snapped = M.snapAngle(this.selected.windAngle, 45);
+        this.selected.windAngle = M.normalizeAngle(snapped + step);
+        BW.Audio.playTick(e.shiftKey ? 0.92 : 1.18);
+      }
       this.dragMode = null;
       this.pointerId = null;
-      this.canvas.style.cursor = this.hovered ? "grab" : "default";
+      this.canvas.style.cursor = this.hovered ? (this.hovered.type === "valve" ? "pointer" : "grab") : "default";
     }
 
     _onWheel(e) {
@@ -227,15 +272,19 @@
       BW.Audio.unlock();
       this.cb.onInteract();
 
-      const step = M.degToRad(e.shiftKey ? 5 : 15);
+      const step = M.degToRad(e.shiftKey ? 15 : 45);
       const dir = e.deltaY > 0 ? 1 : -1;
-      let next = target.angle + dir * step;
-      if (target.type === "emitter") {
-        next = M.clamp(next, target.minAngle, target.maxAngle);
+      if (target.type === "windmill") {
+        target.windAngle = M.normalizeAngle(target.windAngle + dir * step);
+      } else {
+        let next = target.angle + dir * step;
+        if (target.type === "emitter") {
+          next = M.clamp(next, target.minAngle, target.maxAngle);
+        }
+        target.angle = next;
       }
-      target.angle = next;
       this.selected = target;
-      BW.Audio.playTick(dir > 0 ? 1.05 : 0.92);
+      BW.Audio.playTick(dir > 0 ? 1.08 : 0.92);
     }
 
     _onKey(e) {
@@ -277,17 +326,25 @@
       const target = this.selected && this.selected.rotatable ? this.selected : this.hovered && this.hovered.rotatable ? this.hovered : null;
       if (!target || this.cb.isOverlayOpen()) return;
 
-      const step = M.degToRad(e.shiftKey ? 15 : 5);
+      const step = M.degToRad(e.shiftKey ? 45 : 15);
       if (key === "q" || key === "arrowleft") {
         e.preventDefault();
         this.cb.onInteract();
-        target.angle = target.type === "emitter" ? M.clamp(target.angle - step, target.minAngle, target.maxAngle) : target.angle - step;
+        if (target.type === "windmill") {
+          target.windAngle = M.normalizeAngle(target.windAngle - step);
+        } else {
+          target.angle = target.type === "emitter" ? M.clamp(target.angle - step, target.minAngle, target.maxAngle) : target.angle - step;
+        }
         BW.Audio.playTick(0.92);
       } else if (key === "e" || key === "arrowright") {
         e.preventDefault();
         this.cb.onInteract();
-        target.angle = target.type === "emitter" ? M.clamp(target.angle + step, target.minAngle, target.maxAngle) : target.angle + step;
-        BW.Audio.playTick(1.06);
+        if (target.type === "windmill") {
+          target.windAngle = M.normalizeAngle(target.windAngle + step);
+        } else {
+          target.angle = target.type === "emitter" ? M.clamp(target.angle + step, target.minAngle, target.maxAngle) : target.angle + step;
+        }
+        BW.Audio.playTick(1.08);
       }
     }
   }

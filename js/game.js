@@ -205,9 +205,11 @@
         this.dom.hudBottom.classList.remove("hidden");
       }
 
-      // On title screen preview, pre-rotate level 1's vane softly so the live background hums beautifully!
-      if (keepTitleMode && this.levelIndex === 0 && this.state.vanes[0]) {
-        this.state.vanes[0].angle = M.degToRad(45);
+      // On title screen preview, pre-aim level 1's redirector windmill down so the live background hums beautifully!
+      if (keepTitleMode && this.levelIndex === 0 && this.state.windmills[0]) {
+        this.state.windmills[0].windAngle = M.degToRad(90);
+        this.state.windmills[0].outSpool = 1;
+        this.state.windmills[0].angularVelocity = 8.2;
       }
 
       this._updateHudMeta();
@@ -417,6 +419,11 @@
         wm.angle += wm.angularVelocity * dt;
         wm.power = M.clamp(wm.angularVelocity / wm.maxAngularVelocity, 0, 1);
         wm.active = wm.power >= wm.threshold;
+        if (wm.canRedirect) {
+          // Only spool outgoing wind when actively receiving real upstream wind and spinning
+          const targetOut = wm.receivingWind && wm.active ? 1 : 0;
+          wm.outSpool = M.damp(wm.outSpool, targetOut, targetOut ? 6.5 : 4.2, dt);
+        }
         activeFlowSum += wm.power;
 
         if (!wm.isGoal && wm.outputChannel && wm.active) {

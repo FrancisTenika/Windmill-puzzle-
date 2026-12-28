@@ -122,7 +122,7 @@
 
       // 13. Windmills & Dynamos
       for (const wm of state.windmills) {
-        this.drawWindmill(ctx, wm, time);
+        this.drawWindmill(ctx, wm, ui, time);
       }
 
       // 14. Rolling brass orbs
@@ -377,6 +377,27 @@
           ctx.beginPath();
           ctx.arc(h.x, h.y, 38 + Math.sin(time * 5) * 4, 0, Math.PI * 2);
           ctx.stroke();
+        } else if (h.type === "windmill") {
+          const wm = state.windmills.find((w) => w.id === h.id);
+          const r = wm ? wm.radius : 50;
+          const ang = M.degToRad(h.angleDeg);
+          ctx.save();
+          ctx.translate(h.x, h.y);
+          ctx.rotate(ang);
+          ctx.beginPath();
+          ctx.moveTo(r * 0.45, 0);
+          ctx.lineTo(r + 52, 0);
+          ctx.stroke();
+          // Pulsing target arrowhead
+          ctx.setLineDash([]);
+          ctx.fillStyle = `rgba(23, 150, 164, ${pulse * 0.85})`;
+          ctx.beginPath();
+          ctx.moveTo(r + 62, 0);
+          ctx.lineTo(r + 42, -11);
+          ctx.lineTo(r + 42, 11);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
         }
       }
       ctx.restore();
@@ -829,12 +850,136 @@
       ctx.restore();
     }
 
-    drawWindmill(ctx, wm, time) {
+    drawWindmill(ctx, wm, ui, time) {
       const ch = BW.CHANNELS[wm.channel] || BW.CHANNELS.teal;
       const r = wm.radius;
+      const isSelected = ui.selected === wm;
+      const isHovered = ui.hovered === wm;
 
       ctx.save();
       ctx.translate(wm.x, wm.y);
+
+      // 1. Directional Intake Funnel (drawn on Dynamos/Relays that require specific incoming wind direction)
+      if (wm.intakeAngle !== null) {
+        const mouthAng = wm.intakeAngle + Math.PI; // side wind enters FROM
+        ctx.save();
+        ctx.rotate(mouthAng);
+
+        // Shielded brass housing arc on the NON-intake sides so direction gating reads instantly
+        const openHalf = M.degToRad(wm.intakeToleranceDeg || 38) + 0.14;
+        ctx.strokeStyle = wm.blockedWrongDir ? "#e56b4f" : "rgba(122, 86, 36, 0.55)";
+        ctx.lineWidth = wm.blockedWrongDir ? 6 : 4.5;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.arc(0, 0, r + 17, openHalf, Math.PI * 2 - openHalf);
+        ctx.stroke();
+
+        // Open golden receiving funnel horn on the intake side
+        const hornGrad = ctx.createLinearGradient(r + 2, 0, r + 30, 0);
+        hornGrad.addColorStop(0, wm.receivingWind && !wm.blockedWrongDir ? "#5ef2b6" : ch.light);
+        hornGrad.addColorStop(1, ch.main);
+        ctx.fillStyle = hornGrad;
+        ctx.strokeStyle = ch.dark;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(r + 4, -18);
+        ctx.lineTo(r + 28, -28);
+        ctx.lineTo(r + 28, 28);
+        ctx.lineTo(r + 4, 18);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Animated inward arrow chevron showing required wind travel direction
+        const slide = ((time * 18) % 8) - 4;
+        ctx.strokeStyle = wm.receivingWind && !wm.blockedWrongDir ? "#ffffff" : "#22303c";
+        ctx.lineWidth = 2.6;
+        ctx.lineCap = "round";
+        ctx.lineJoin = "round";
+        ctx.beginPath();
+        ctx.moveTo(r + 21 - slide * 0.5, -7);
+        ctx.lineTo(r + 12 - slide * 0.5, 0);
+        ctx.lineTo(r + 21 - slide * 0.5, 7);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // 2. Rotating Redirector Windmill compass ring + 45° snap ticks + outgoing nozzle cowl!
+      if (wm.canRedirect) {
+        // Subtle dashed interactive compass ring
+        if (isHovered || isSelected || (!ui.hasInteracted && wm.id === "w1")) {
+          ctx.strokeStyle = isSelected ? "rgba(240, 162, 2, 0.85)" : "rgba(23, 150, 164, 0.42)";
+          ctx.lineWidth = 2.2;
+          ctx.setLineDash([5, 5]);
+          ctx.beginPath();
+          ctx.arc(0, 0, r + 28, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          // Crisp 45° alignment tick marks
+          ctx.strokeStyle = "rgba(140, 90, 24, 0.48)";
+          ctx.lineWidth = 1.8;
+          for (let k = 0; k < 8; k++) {
+            const a = (k * Math.PI) / 4;
+            ctx.beginPath();
+            ctx.moveTo(Math.cos(a) * (r + 23), Math.sin(a) * (r + 23));
+            ctx.lineTo(Math.cos(a) * (r + 33), Math.sin(a) * (r + 33));
+            ctx.stroke();
+          }
+        }
+
+        // Rotating directional outlet nozzle & arrow vane behind the sails
+        ctx.save();
+        ctx.rotate(wm.windAngle);
+
+        // Short directional aim guide line when hovering/selected
+        if (isHovered || isSelected) {
+          ctx.strokeStyle = ch.main;
+          ctx.globalAlpha = 0.48;
+          ctx.lineWidth = 2.4;
+          ctx.setLineDash([6, 7]);
+          ctx.lineDashOffset = -time * 40;
+          ctx.beginPath();
+          ctx.moveTo(r + 28, 0);
+          ctx.lineTo(r + 125, 0);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.globalAlpha = 1;
+        }
+
+        // Sculpted directional wind cowl bell pointing in wm.windAngle
+        const activeOut = wm.outSpool > 0.12;
+        const nozzleGrad = ctx.createLinearGradient(r * 0.45, -22, r + 24, 22);
+        nozzleGrad.addColorStop(0, activeOut ? ch.light : "#f3ebd6");
+        nozzleGrad.addColorStop(0.55, activeOut ? ch.main : "#d4b584");
+        nozzleGrad.addColorStop(1, activeOut ? ch.dark : "#8c6b3a");
+
+        ctx.beginPath();
+        ctx.moveTo(r * 0.45, -16);
+        ctx.lineTo(r + 22, -24);
+        ctx.lineTo(r + 22, 24);
+        ctx.lineTo(r * 0.45, 16);
+        ctx.closePath();
+        ctx.fillStyle = nozzleGrad;
+        ctx.fill();
+        ctx.strokeStyle = isSelected ? "#d48406" : activeOut ? ch.dark : "#6e5128";
+        ctx.lineWidth = isSelected ? 2.6 : 2;
+        ctx.stroke();
+
+        // Bold arrow chevron on the outlet mouth so wind direction reads at a glance
+        const pushOut = activeOut ? (time * 22) % 7 : 0;
+        ctx.strokeStyle = activeOut ? "#ffffff" : "#5e431c";
+        ctx.lineWidth = 2.8;
+        ctx.lineCap = "round";
+        ctx.lineJoin = "round";
+        ctx.beginPath();
+        ctx.moveTo(r + 4 + pushOut * 0.45, -8);
+        ctx.lineTo(r + 13 + pushOut * 0.45, 0);
+        ctx.lineTo(r + 4 + pushOut * 0.45, 8);
+        ctx.stroke();
+
+        ctx.restore();
+      }
 
       // Subtle back stand / pedestal ring
       ctx.fillStyle = "rgba(34, 48, 60, 0.08)";
@@ -843,8 +988,8 @@
       ctx.fill();
 
       // Motion-blur energy ring when spinning fast
-      if (wm.power > 0.25) {
-        const ringAlpha = Math.min(0.45, (wm.power - 0.2) * 0.55);
+      if (wm.power > 0.22) {
+        const ringAlpha = Math.min(0.45, (wm.power - 0.18) * 0.55);
         ctx.strokeStyle = wm.charged ? "rgba(38, 168, 123, 0.55)" : ch.glow.replace("0.45", ringAlpha.toFixed(2));
         ctx.lineWidth = 4;
         ctx.beginPath();
@@ -853,9 +998,9 @@
       }
 
       // Outer radial progress / speed ring
-      const meterR = r + 11;
+      const meterR = r + 10;
       ctx.strokeStyle = "rgba(34, 48, 60, 0.14)";
-      ctx.lineWidth = 6;
+      ctx.lineWidth = 5.5;
       ctx.beginPath();
       ctx.arc(0, 0, meterR, 0, Math.PI * 2);
       ctx.stroke();
@@ -863,7 +1008,7 @@
       const progress = wm.isGoal ? wm.charge : Math.min(1, wm.power / Math.max(0.01, wm.threshold));
       if (progress > 0.01) {
         ctx.strokeStyle = wm.isGoal && wm.charge >= 1 ? "#26a87b" : ch.main;
-        ctx.lineWidth = 6;
+        ctx.lineWidth = 5.5;
         ctx.lineCap = "round";
         ctx.beginPath();
         ctx.arc(0, 0, meterR, -Math.PI * 0.5, -Math.PI * 0.5 + Math.PI * 2 * Math.min(1, progress));
@@ -877,7 +1022,6 @@
         ctx.save();
         ctx.rotate((i / wm.blades) * Math.PI * 2);
 
-        // Wooden spar
         ctx.strokeStyle = "#7a4e1e";
         ctx.lineWidth = 4;
         ctx.lineCap = "round";
@@ -886,7 +1030,6 @@
         ctx.lineTo(0, -r + 2);
         ctx.stroke();
 
-        // Sculpted canvas sail blade
         const bladeGrad = ctx.createLinearGradient(0, -10, 18, -r);
         if (i % 2 === 0) {
           bladeGrad.addColorStop(0, "#fff8e8");
@@ -907,7 +1050,6 @@
         ctx.lineWidth = 1.4;
         ctx.stroke();
 
-        // Cross sail ribs
         ctx.strokeStyle = "rgba(92, 58, 22, 0.28)";
         ctx.lineWidth = 1;
         ctx.beginPath();
@@ -956,26 +1098,74 @@
         ctx.stroke();
         ctx.globalAlpha = 1;
 
-        // Subtle Dynamo star emblem below the ring
         const badgeY = r + 24;
-        ctx.fillStyle = wm.charge >= 1 ? "#26a87b" : "#fffbf1";
-        ctx.strokeStyle = wm.charge >= 1 ? "#146348" : ch.dark;
+        ctx.fillStyle = wm.charge >= 1 ? "#26a87b" : wm.blockedWrongDir ? "#fff0ec" : "#fffbf1";
+        ctx.strokeStyle = wm.charge >= 1 ? "#146348" : wm.blockedWrongDir ? "#e56b4f" : ch.dark;
         ctx.lineWidth = 1.8;
-        M.roundRectPath(ctx, -28, badgeY - 10, 56, 20, 10);
+        M.roundRectPath(ctx, -30, badgeY - 10, 60, 20, 10);
         ctx.fill();
         ctx.stroke();
 
-        ctx.font = "800 10.5px system-ui, sans-serif";
+        ctx.font = "800 10px system-ui, sans-serif";
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
-        ctx.fillStyle = wm.charge >= 1 ? "#ffffff" : ch.dark;
-        ctx.fillText(wm.charge >= 1 ? "FULL" : Math.round(wm.charge * 100) + "%", 0, badgeY + 0.5);
+        ctx.fillStyle = wm.charge >= 1 ? "#ffffff" : wm.blockedWrongDir ? "#c0392b" : ch.dark;
+        ctx.fillText(
+          wm.charge >= 1 ? "FULL" : wm.blockedWrongDir ? "DIR!" : Math.round(wm.charge * 100) + "%",
+          0,
+          badgeY + 0.5
+        );
       } else {
-        // Relay axle dot
+        // Redirector / Relay axle indicator lamp
         ctx.fillStyle = wm.active ? "#5ef2b6" : "#fff2ce";
         ctx.beginPath();
         ctx.arc(0, 0, 5.5, 0, Math.PI * 2);
         ctx.fill();
+      }
+
+      // Prominent brass rotation drag-knob on rotatable Redirector Windmills!
+      if (wm.rotatable) {
+        const kx = Math.cos(wm.windAngle) * (r + 28);
+        const ky = Math.sin(wm.windAngle) * (r + 28);
+        const activeKnob = isSelected || isHovered;
+
+        if (!ui.hasInteracted && wm.id === "w1") {
+          const p = 0.5 + 0.5 * Math.sin(time * 4.5);
+          ctx.strokeStyle = `rgba(240, 162, 2, ${0.55 * p})`;
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.arc(kx, ky, 13 + p * 6, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+
+        ctx.fillStyle = activeKnob ? "#ffcf5c" : "#fff5db";
+        ctx.strokeStyle = "#7a4e16";
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.arc(kx, ky, activeKnob ? 11.5 : 9.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // Crisp rotate icon inside knob
+        ctx.strokeStyle = "#6c430e";
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.arc(kx, ky, 4.4, 0.35, Math.PI * 1.65);
+        ctx.stroke();
+
+        // Small live degree chip while actively selected/dragging
+        if (isSelected) {
+          const deg = ((Math.round(M.radToDeg(wm.windAngle)) % 360) + 360) % 360;
+          const label = deg + "°";
+          ctx.fillStyle = "rgba(34, 48, 60, 0.88)";
+          M.roundRectPath(ctx, -20, -r - 44, 40, 20, 8);
+          ctx.fill();
+          ctx.font = "700 11px system-ui, sans-serif";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillStyle = "#fff7e0";
+          ctx.fillText(label, 0, -r - 34);
+        }
       }
 
       ctx.restore();

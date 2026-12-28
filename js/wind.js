@@ -7,11 +7,11 @@
 
   class WindSolver {
     constructor() {
-      this.beams = []; // Solved rays: { emitterId, channel, strength, points: [{x,y},...], segments: [{x1,y1,x2,y2,dx,dy,strength,len}], isCenter, totalLen }
+      this.beams = []; // Solved rays from emitters AND redirecting windmills
       this.particles = [];
-      this.impacts = []; // Short-lived puff sparks where wind hits walls/vanes
+      this.impacts = []; // Short-lived puff sparks where wind hits walls/vanes/wrong intakes
       this.ambientMotes = [];
-      this.maxParticles = 320;
+      this.maxParticles = 380;
       this.spawnAccum = 0;
 
       for (let i = 0; i < 36; i++) {
@@ -34,34 +34,69 @@
     }
 
     spawnImpact(x, y, nx, ny, channel, kind) {
-      if (this.impacts.length > 90) return;
-      const count = kind === "vane" ? 1 : 1;
-      for (let i = 0; i < count; i++) {
-        const spread = (Math.random() - 0.5) * 1.4;
-        const speed = 28 + Math.random() * 52;
-        const ang = Math.atan2(ny, nx) + spread;
-        this.impacts.push({
-          x,
-          y,
-          vx: Math.cos(ang) * speed,
-          vy: Math.sin(ang) * speed,
-          life: 0.25 + Math.random() * 0.22,
-          maxLife: 0.45,
-          r: 2 + Math.random() * 2.4,
+      if (this.impacts.length > 100) return;
+      const spread = kind === "wrongIntake" ? 1.8 : 1.3;
+      const speed = kind === "wrongIntake" ? 42 + Math.random() * 58 : 28 + Math.random() * 52;
+      const ang = Math.atan2(ny, nx) + (Math.random() - 0.5) * spread;
+      this.impacts.push({
+        x,
+        y,
+        vx: Math.cos(ang) * speed,
+        vy: Math.sin(ang) * speed,
+        life: 0.24 + Math.random() * 0.22,
+        maxLife: 0.45,
+        r: kind === "wrongIntake" ? 2.6 + Math.random() * 2.4 : 2 + Math.random() * 2.2,
+        channel: kind === "wrongIntake" ? "coral" : channel,
+        kind,
+      });
+    }
+
+    // Emit a bundle of parallel rays from an emitter OR a redirecting windmill
+    _emitBundle(originX, originY, angle, width, range, strength, rayCount, maxBounces, channel, sourceId, sourceWindmillId, nozzleOffset, state, worldBounds) {
+      const dirX = Math.cos(angle);
+      const dirY = Math.sin(angle);
+      const perpX = -dirY;
+      const perpY = dirX;
+      const usableWidth = width * 0.86;
+
+      for (let i = 0; i < rayCount; i++) {
+        const frac = rayCount === 1 ? 0 : i / (rayCount - 1) - 0.5;
+        const ox = originX + dirX * nozzleOffset + perpX * (frac * usableWidth);
+        const oy = originY + dirY * nozzleOffset + perpY * (frac * usableWidth);
+        const isCenter = i === Math.floor(rayCount / 2);
+
+        const beam = this.traceRay(
+          ox,
+          oy,
+          dirX,
+          dirY,
+          range,
+          strength,
+          maxBounces,
           channel,
-          kind,
-        });
+          sourceId,
+          sourceWindmillId,
+          isCenter,
+          state,
+          worldBounds
+        );
+        this.beams.push(beam);
       }
     }
 
-    // Solve all rays from active emitters and accumulate torque on windmills + forces on orbs
+    // Multi-wave unified solver:
+    // 1. Source emitters & powered boosters emit first.
+    // 2. Any redirector windmill receiving unobstructed wind spools up and emits
+    //    a fresh directional beam strictly along its chosen windAngle!
+    // 3. Cycles are strictly blocked so a windmill never powers itself.
     solve(state, gustBoost) {
       this.beams.length = 0;
 
-      // Clear per-tick accumulators
       for (const wm of state.windmills) {
         wm.torqueInput = 0;
         wm.windHitCount = 0;
+        wm.receivingWind = false;
+        wm.blockedWrongDir = false;
       }
       for (const obs of state.obstacles) {
         if (obs.kind === "damper") {
@@ -77,48 +112,75 @@
       }
 
       const worldBounds = M.rectSegments(-20, -20, BW.WORLD_W + 40, BW.WORLD_H + 40);
+      const boostMult = 1 + gustBoost * 0.8;
 
+      // Wave 0: Source emitters & active mechanical boosters
       for (const emitter of state.emitters) {
         const effectiveStrength = emitter.isBooster ? emitter.spool * emitter.strength : emitter.strength;
         if (effectiveStrength < 0.08) continue;
 
-        const dirX = Math.cos(emitter.angle);
-        const dirY = Math.sin(emitter.angle);
-        const perpX = -dirY;
-        const perpY = dirX;
+        this._emitBundle(
+          emitter.x,
+          emitter.y,
+          emitter.angle,
+          emitter.width,
+          emitter.range,
+          effectiveStrength * boostMult,
+          emitter.rayCount || 7,
+          emitter.maxBounces !== undefined ? emitter.maxBounces : 4,
+          emitter.channel,
+          emitter.id,
+          null,
+          22,
+          state,
+          worldBounds
+        );
+      }
 
-        const rayCount = emitter.rayCount || 7;
-        const usableWidth = emitter.width * 0.86;
-        const nozzleOffset = 22;
+      // Waves 1..6: Propagate wind through rotating Redirector Windmills!
+      const emittedWindmills = new Set();
+      for (let wave = 0; wave < 6; wave++) {
+        let anyEmitted = false;
+        for (const wm of state.windmills) {
+          if (!wm.canRedirect || emittedWindmills.has(wm.id)) continue;
+          // Only redirect when ACTUALLY receiving real wind from upstream
+          if (wm.windHitCount < 1) continue;
 
-        const boostMult = 1 + gustBoost * 0.85;
+          emittedWindmills.add(wm.id);
+          wm.receivingWind = true;
 
-        for (let i = 0; i < rayCount; i++) {
-          const frac = rayCount === 1 ? 0 : i / (rayCount - 1) - 0.5;
-          const ox = emitter.x + dirX * nozzleOffset + perpX * (frac * usableWidth);
-          const oy = emitter.y + dirY * nozzleOffset + perpY * (frac * usableWidth);
-          const isCenter = i === Math.floor(rayCount / 2);
+          // Only emit outgoing wind stream once spun up above a tiny threshold
+          if (wm.outSpool < 0.08) continue;
 
-          const beam = this.traceRay(
-            ox,
-            oy,
-            dirX,
-            dirY,
-            emitter.range,
-            effectiveStrength * boostMult,
-            emitter.maxBounces,
-            emitter.channel,
-            emitter.id,
-            isCenter,
+          const outStrength = wm.outSpool * wm.redirectStrength * boostMult;
+          this._emitBundle(
+            wm.x,
+            wm.y,
+            wm.windAngle,
+            wm.redirectWidth || 58,
+            wm.redirectRange || 960,
+            outStrength,
+            wm.redirectRayCount || 7,
+            wm.redirectBounces !== undefined ? wm.redirectBounces : 3,
+            wm.channel || "teal",
+            "wm:" + wm.id,
+            wm.id,
+            wm.radius * 0.56,
             state,
             worldBounds
           );
-          this.beams.push(beam);
+          anyEmitted = true;
         }
+        if (!anyEmitted) break;
+      }
+
+      // Mark final receivingWind state for passive/goal windmills too
+      for (const wm of state.windmills) {
+        wm.receivingWind = wm.windHitCount >= 1;
       }
     }
 
-    traceRay(ox, oy, dx, dy, remainingDist, strength, maxBounces, channel, emitterId, isCenter, state, worldBounds) {
+    traceRay(ox, oy, dx, dy, remainingDist, strength, maxBounces, channel, emitterId, sourceWindmillId, isCenter, state, worldBounds) {
       const points = [{ x: ox, y: oy }];
       const segments = [];
       let cx = ox;
@@ -128,11 +190,13 @@
       let distLeft = remainingDist;
       let curStrength = strength;
       let lastVaneId = null;
-      let lastDamperId = null;
       let totalLen = 0;
 
-      // Normalize ray strength factor so 7 rays hitting a windmill yields comfortable torque
+      // Normalized ray weight so 5–7 rays hitting cleanly yields full 100% power
       const rayWeight = 1 / 5;
+      // Avoid double-hitting the same windmill across separate bounces of the same ray
+      const hitWindmillsThisRay = new Set();
+      if (sourceWindmillId) hitWindmillsThisRay.add(sourceWindmillId);
 
       for (let bounce = 0; bounce <= maxBounces; bounce++) {
         if (distLeft <= 4 || curStrength < 0.08) break;
@@ -140,11 +204,10 @@
         let bestT = distLeft;
         let hit = null;
 
-        // 1. Check solid walls & closed dampers
+        // 1. Solid walls & one-way dampers
         for (const obs of state.obstacles) {
           if (obs.kind === "grate") continue;
           if (obs.kind === "damper") {
-            if (obs.id === lastDamperId) continue;
             const segs = M.rectSegments(obs.x, obs.y, obs.w, obs.h);
             for (let s = 0; s < segs.length; s++) {
               const e = segs[s];
@@ -153,7 +216,6 @@
                 const pv = E.getDamperUnitVec(obs.passDir);
                 const alignment = cdx * pv.x + cdy * pv.y;
                 if (alignment > 0.25) {
-                  // Open the damper flap and let wind pass through!
                   obs.flapTarget = 1;
                 } else {
                   bestT = res.t;
@@ -164,7 +226,6 @@
             continue;
           }
 
-          // Solid wall
           const segs = M.rectSegments(obs.x, obs.y, obs.w, obs.h);
           for (let s = 0; s < segs.length; s++) {
             const e = segs[s];
@@ -176,7 +237,7 @@
           }
         }
 
-        // 2. Check moving blast gates
+        // 2. Blast gates (solid at current animated position)
         for (const gate of state.gates) {
           const segs = M.rectSegments(gate.curX, gate.curY, gate.w, gate.h);
           for (let s = 0; s < segs.length; s++) {
@@ -189,7 +250,7 @@
           }
         }
 
-        // 3. Check deflector vanes (reflective!)
+        // 3. Deflector vanes (reflective mirrors)
         for (const vane of state.vanes) {
           if (vane.id === lastVaneId) continue;
           const ep = E.getVaneEndpoints(vane);
@@ -200,7 +261,38 @@
           }
         }
 
-        // 4. World boundary clip
+        // 4. Directional dynamo intakes block wind entering from the WRONG side!
+        for (const wm of state.windmills) {
+          if (wm.intakeAngle === null || hitWindmillsThisRay.has(wm.id)) continue;
+          const minDot = Math.cos(M.degToRad(wm.intakeToleranceDeg || 38));
+          const alignment = cdx * Math.cos(wm.intakeAngle) + cdy * Math.sin(wm.intakeAngle);
+          if (alignment >= minDot) continue;
+
+          const tHit = M.rayCircleIntersect(cx, cy, cdx, cdy, wm.x, wm.y, wm.radius * 0.92, bestT);
+          if (tHit !== null && tHit < bestT) {
+            const hx = cx + cdx * tHit;
+            const hy = cy + cdy * tHit;
+            const nx = (hx - wm.x) / (wm.radius * 0.92);
+            const ny = (hy - wm.y) / (wm.radius * 0.92);
+            bestT = tHit;
+            hit = { kind: "wrongIntake", res: { t: tHit, x: hx, y: hy, nx, ny }, obj: wm };
+          }
+        }
+
+        // 5. Redirector windmill absorption: a redirector catches the incoming wind
+        //    and re-emits it cleanly along its OWN windAngle (so it stops continuing straight through!)
+        for (const wm of state.windmills) {
+          if (!wm.canRedirect || hitWindmillsThisRay.has(wm.id)) continue;
+          const tHit = M.rayCircleIntersect(cx, cy, cdx, cdy, wm.x, wm.y, wm.radius * 0.88, bestT);
+          if (tHit !== null && tHit < bestT) {
+            const hx = cx + cdx * tHit;
+            const hy = cy + cdy * tHit;
+            bestT = tHit;
+            hit = { kind: "redirector", res: { t: tHit, x: hx, y: hy, nx: -cdx, ny: -cdy }, obj: wm };
+          }
+        }
+
+        // 6. World boundary clip
         for (let s = 0; s < worldBounds.length; s++) {
           const e = worldBounds[s];
           const res = M.raySegmentIntersect(cx, cy, cdx, cdy, e[0], e[1], e[2], e[3], bestT);
@@ -214,24 +306,35 @@
         const endY = hit ? hit.res.y : cy + cdy * bestT;
         const segLen = bestT;
 
-        // Apply continuous interaction with windmills & orbs along this unobstructed segment
+        // Apply torque to passive / goal windmills crossed by this segment
         for (const wm of state.windmills) {
+          if (wm.canRedirect || hitWindmillsThisRay.has(wm.id)) continue;
           const cp = M.closestPointOnSegment(wm.x, wm.y, cx, cy, endX, endY);
           const d = M.dist(wm.x, wm.y, cp.x, cp.y);
           if (d <= wm.radius * 0.98) {
-            // Better torque near the sail blades, still generous across the rotor
-            const bladeFactor = 0.62 + 0.55 * (1 - Math.abs(d / wm.radius - 0.52));
+            // Check directional intake if required
+            if (wm.intakeAngle !== null) {
+              const minDot = Math.cos(M.degToRad(wm.intakeToleranceDeg || 38));
+              const alignment = cdx * Math.cos(wm.intakeAngle) + cdy * Math.sin(wm.intakeAngle);
+              if (alignment < minDot) {
+                wm.blockedWrongDir = true;
+                continue;
+              }
+            }
+            const bladeFactor = 0.65 + 0.52 * (1 - Math.abs(d / wm.radius - 0.5));
             wm.torqueInput += curStrength * rayWeight * bladeFactor;
             wm.windHitCount += 1;
+            hitWindmillsThisRay.add(wm.id);
           }
         }
 
+        // Apply wind push force to rolling brass orbs
         for (const orb of state.orbs) {
           const cp = M.closestPointOnSegment(orb.x, orb.y, cx, cy, endX, endY);
           const d = M.dist(orb.x, orb.y, cp.x, cp.y);
-          if (d <= orb.radius * 1.38) {
-            const proximity = 1 - d / (orb.radius * 1.45);
-            const push = curStrength * 92 * (0.45 + proximity * 0.55);
+          if (d <= orb.radius * 1.42) {
+            const proximity = 1 - d / (orb.radius * 1.48);
+            const push = curStrength * 96 * (0.48 + proximity * 0.52);
             orb.windFx += cdx * push;
             orb.windFy += cdy * push;
           }
@@ -255,6 +358,27 @@
           break;
         }
 
+        if (hit.kind === "redirector") {
+          const wm = hit.obj;
+          wm.torqueInput += curStrength * rayWeight * 1.05;
+          wm.windHitCount += 1;
+          wm.receivingWind = true;
+          hitWindmillsThisRay.add(wm.id);
+          if (isCenter && Math.random() < 0.2) {
+            this.spawnImpact(hit.res.x, hit.res.y, hit.res.nx, hit.res.ny, channel, "vane");
+          }
+          // Ray is cleanly absorbed here and re-emitted along wm.windAngle!
+          break;
+        }
+
+        if (hit.kind === "wrongIntake") {
+          hit.obj.blockedWrongDir = true;
+          if (Math.random() < 0.24) {
+            this.spawnImpact(hit.res.x, hit.res.y, hit.res.nx, hit.res.ny, channel, "wrongIntake");
+          }
+          break;
+        }
+
         if (hit.kind === "vane") {
           const vane = hit.obj;
           vane._hitThisTick = true;
@@ -266,12 +390,10 @@
           cy = hit.res.y + hit.res.ny * 1.6;
           curStrength *= 0.95;
           lastVaneId = vane.id;
-          lastDamperId = null;
           if (isCenter && Math.random() < 0.28) {
             this.spawnImpact(hit.res.x, hit.res.y, hit.res.nx, hit.res.ny, channel, "vane");
           }
         } else {
-          // Blocked by wall, closed gate, or closed damper
           if (Math.random() < 0.14) {
             this.spawnImpact(hit.res.x, hit.res.y, hit.res.nx, hit.res.ny, channel, "wall");
           }
@@ -291,7 +413,6 @@
     }
 
     updateParticles(dt, gustBoost) {
-      // Ambient drifting workshop pollen/motes
       for (const m of this.ambientMotes) {
         m.phase += dt * 1.4;
         m.x += (m.vx + gustBoost * 36) * dt;
@@ -301,7 +422,6 @@
         if (m.y > BW.WORLD_H + 20) m.y = -20;
       }
 
-      // Update puff impacts
       for (let i = this.impacts.length - 1; i >= 0; i--) {
         const p = this.impacts[i];
         p.life -= dt;
@@ -315,25 +435,24 @@
         p.vy *= Math.pow(0.08, dt);
       }
 
-      // Spawn new wind particles along active beams
       if (this.beams.length > 0 && this.particles.length < this.maxParticles) {
-        const rate = Math.min(260, 52 + this.beams.length * 10 + gustBoost * 95);
+        const rate = Math.min(310, 62 + this.beams.length * 9 + gustBoost * 100);
         this.spawnAccum += rate * dt;
         while (this.spawnAccum >= 1 && this.particles.length < this.maxParticles) {
           this.spawnAccum -= 1;
-          const beam = this.beams[(Math.random() * this.beams.length) | 0];
+          const beamIndex = (Math.random() * this.beams.length) | 0;
+          const beam = this.beams[beamIndex];
           if (!beam || beam.segments.length === 0 || beam.totalLen < 20) continue;
 
-          // Keep a lively mix of fast air streaks and soft floating wisps
           const isLeaf = Math.random() < 0.08;
           this.particles.push({
-            beamIndex: this.beams.indexOf(beam),
+            beamIndex,
             emitterId: beam.emitterId,
             channel: beam.channel,
-            dist: Math.random() * Math.min(70, beam.totalLen * 0.25),
-            speed: (260 + Math.random() * 140) * (1 + gustBoost * 0.65),
+            dist: Math.random() * Math.min(60, beam.totalLen * 0.25),
+            speed: (265 + Math.random() * 140) * (1 + gustBoost * 0.65),
             lateral: (Math.random() - 0.5) * 14,
-            waveAmp: 1.5 + Math.random() * 3.2,
+            waveAmp: 1.5 + Math.random() * 3.0,
             waveFreq: 5 + Math.random() * 4,
             phase: Math.random() * Math.PI * 2,
             len: isLeaf ? 6 : 16 + Math.random() * 24,
@@ -343,12 +462,10 @@
             vx: 1,
             vy: 0,
             alpha: 0,
-            life: 1,
           });
         }
       }
 
-      // Advance particles along their matching live beam path
       for (let i = this.particles.length - 1; i >= 0; i--) {
         const p = this.particles[i];
         const beam = this.beams[p.beamIndex];
@@ -363,7 +480,6 @@
           continue;
         }
 
-        // Find current segment along beam
         let accum = 0;
         let seg = beam.segments[beam.segments.length - 1];
         let localT = 1;
@@ -387,9 +503,9 @@
         p.vx = seg.dx;
         p.vy = seg.dy;
 
-        const fadeIn = Math.min(1, p.dist / 36);
-        const fadeOut = Math.min(1, (beam.totalLen - p.dist) / 48);
-        p.alpha = fadeIn * fadeOut * Math.min(1, seg.strength * 0.9);
+        const fadeIn = Math.min(1, p.dist / 30);
+        const fadeOut = Math.min(1, (beam.totalLen - p.dist) / 42);
+        p.alpha = fadeIn * fadeOut * Math.min(1, seg.strength * 0.92);
       }
     }
   }

@@ -44,6 +44,8 @@
   }
 
   function createWindmill(def) {
+    const canRedirect = def.canRedirect !== undefined ? Boolean(def.canRedirect) : !def.isGoal;
+    const windAngle = M.degToRad(def.windAngleDeg !== undefined ? def.windAngleDeg : 0);
     return {
       id: def.id,
       type: "windmill",
@@ -53,20 +55,39 @@
       blades: def.blades || 4,
       channel: def.channel || "teal",
       isGoal: Boolean(def.isGoal),
-      outputChannel: def.outputChannel || (def.isGoal ? null : def.channel || "teal"),
-      threshold: def.threshold !== undefined ? def.threshold : 0.4,
-      chargeTime: def.chargeTime || 1.45,
-      angle: def.initialAngle || Math.random() * Math.PI * 2,
+      outputChannel: def.outputChannel || (def.isGoal ? null : def.channel || null),
+      threshold: def.threshold !== undefined ? def.threshold : 0.36,
+      chargeTime: def.chargeTime || 1.4,
+      angle: def.initialAngle !== undefined ? def.initialAngle : (def.x + def.y) * 0.01,
       angularVelocity: 0,
       maxAngularVelocity: def.maxSpeed || 9.0,
       torqueInput: 0,
       windHitCount: 0,
+      blockedWrongDir: false,
       power: 0, // normalized 0..1
       charge: 0, // 0..1 for goals
-      charged: false, // latched sound flag when reaching 1
-      active: false, // output active when power >= threshold
+      charged: false,
+      active: false, // spun past threshold
       pulsePhase: 0,
       label: def.label || null,
+
+      // Wind redirection properties (central puzzle mechanic!)
+      canRedirect,
+      rotatable: def.rotatable !== undefined ? Boolean(def.rotatable) : canRedirect,
+      windAngle,
+      initialWindAngle: windAngle,
+      redirectWidth: def.redirectWidth || 58,
+      redirectRange: def.redirectRange || 960,
+      redirectStrength: def.redirectStrength !== undefined ? def.redirectStrength : 1.04,
+      redirectRayCount: def.redirectRayCount || 7,
+      redirectBounces: def.redirectBounces !== undefined ? def.redirectBounces : 3,
+      outSpool: 0, // smooth 0..1 outgoing wind strength when powered by upstream air
+      receivingWind: false,
+      upstreamActive: false,
+
+      // Optional directional intake on dynamos (required incoming travel direction)
+      intakeAngle: def.intakeDeg !== undefined ? M.degToRad(def.intakeDeg) : null,
+      intakeToleranceDeg: def.intakeToleranceDeg !== undefined ? def.intakeToleranceDeg : 38,
     };
   }
 
@@ -232,6 +253,14 @@
     };
   }
 
+  function getWindmillKnobPos(wm) {
+    const dist = wm.radius + 28;
+    return {
+      x: wm.x + Math.cos(wm.windAngle) * dist,
+      y: wm.y + Math.sin(wm.windAngle) * dist,
+    };
+  }
+
   function getDamperUnitVec(dir) {
     switch (dir) {
       case "left":
@@ -260,6 +289,7 @@
     getVaneEndpoints,
     getVaneKnobPos,
     getEmitterKnobPos,
+    getWindmillKnobPos,
     getDamperUnitVec,
   };
 })();
