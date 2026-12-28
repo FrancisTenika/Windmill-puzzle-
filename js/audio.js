@@ -207,6 +207,23 @@
       });
     }
 
+    playMachineActive() {
+      if (!this.initialized || this.muted || !this.ctx) return;
+      const t = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(440, t);
+      osc.frequency.exponentialRampToValueAtTime(660, t + 0.11);
+      gain.gain.setValueAtTime(0.001, t);
+      gain.gain.linearRampToValueAtTime(0.14, t + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.24);
+      osc.connect(gain);
+      gain.connect(this.master);
+      osc.start(t);
+      osc.stop(t + 0.25);
+    }
+
     playWin() {
       if (!this.initialized || this.muted || !this.ctx) return;
       const chord = [523.25, 659.25, 783.99, 1046.5, 1318.5];

@@ -85,6 +85,8 @@
       charge: 0, // 0..1 for goals
       charged: false,
       active: false, // spun past threshold
+      wasActive: false,
+      activateFlash: 0, // immediate expanding ring pulse on activation (1..0)
       pulsePhase: 0,
       label: def.label || null,
 
@@ -279,6 +281,35 @@
     };
   }
 
+  // Human-friendly direction label for beginners (e.g. "↓ DOWN · 90°")
+  function formatWindDirection(angleRad) {
+    const deg = ((Math.round(M.radToDeg(angleRad)) % 360) + 360) % 360;
+    const dirs = [
+      { d: 0, arrow: "→", name: "RIGHT" },
+      { d: 45, arrow: "↘", name: "DOWN-R" },
+      { d: 90, arrow: "↓", name: "DOWN" },
+      { d: 135, arrow: "↙", name: "DOWN-L" },
+      { d: 180, arrow: "←", name: "LEFT" },
+      { d: 225, arrow: "↖", name: "UP-L" },
+      { d: 270, arrow: "↑", name: "UP" },
+      { d: 315, arrow: "↗", name: "UP-R" },
+    ];
+    let best = dirs[0];
+    let bestDiff = 999;
+    for (const item of dirs) {
+      let diff = Math.abs(deg - item.d);
+      if (diff > 180) diff = 360 - diff;
+      if (diff < bestDiff) {
+        bestDiff = diff;
+        best = item;
+      }
+    }
+    if (bestDiff <= 12) {
+      return `${best.arrow} ${best.name} · ${deg}°`;
+    }
+    return `${best.arrow} ${deg}°`;
+  }
+
   function getDamperUnitVec(dir) {
     switch (dir) {
       case "left":
@@ -308,6 +339,7 @@
     getVaneKnobPos,
     getEmitterKnobPos,
     getWindmillKnobPos,
+    formatWindDirection,
     getDamperUnitVec,
   };
 })();

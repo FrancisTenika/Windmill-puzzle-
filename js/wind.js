@@ -8,6 +8,7 @@
   class WindSolver {
     constructor() {
       this.beams = []; // Solved rays from emitters AND redirecting windmills
+      this.blockedMarkers = []; // Visual markers where wind is stopped by walls/gates/wrong-way intakes
       this.particles = [];
       this.impacts = []; // Short-lived puff sparks where wind hits walls/vanes/wrong intakes
       this.ambientMotes = [];
@@ -31,6 +32,7 @@
       this.particles.length = 0;
       this.impacts.length = 0;
       this.beams.length = 0;
+      this.blockedMarkers.length = 0;
     }
 
     spawnImpact(x, y, nx, ny, channel, kind) {
@@ -91,6 +93,7 @@
     // 3. Cycles are strictly blocked so a windmill never powers itself.
     solve(state, gustBoost) {
       this.beams.length = 0;
+      this.blockedMarkers.length = 0;
 
       for (const wm of state.windmills) {
         wm.torqueInput = 0;
@@ -397,6 +400,15 @@
 
         if (hit.kind === "wrongIntake") {
           hit.obj.blockedWrongDir = true;
+          if (isCenter) {
+            this.blockedMarkers.push({
+              x: hit.res.x,
+              y: hit.res.y,
+              nx: hit.res.nx,
+              ny: hit.res.ny,
+              kind: "wrongIntake",
+            });
+          }
           if (Math.random() < 0.24) {
             this.spawnImpact(hit.res.x, hit.res.y, hit.res.nx, hit.res.ny, channel, "wrongIntake");
           }
@@ -418,6 +430,15 @@
             this.spawnImpact(hit.res.x, hit.res.y, hit.res.nx, hit.res.ny, channel, "vane");
           }
         } else {
+          if (isCenter) {
+            this.blockedMarkers.push({
+              x: hit.res.x,
+              y: hit.res.y,
+              nx: hit.res.nx,
+              ny: hit.res.ny,
+              kind: hit.kind, // 'wall' | 'gate' | 'damperBlock'
+            });
+          }
           if (Math.random() < 0.14) {
             this.spawnImpact(hit.res.x, hit.res.y, hit.res.nx, hit.res.ny, channel, "wall");
           }
@@ -433,6 +454,80 @@
         segments,
         isCenter,
         totalLen,
+      };
+    }
+
+    // Lightweight single-ray aim preview for the selected windmill (works even before wind arrives!)
+    computeAimPreview(wm, state) {
+      const dx = Math.cos(wm.windAngle);
+      const dy = Math.sin(wm.windAngle);
+      const ox = wm.x + dx * (wm.radius * 0.56);
+      const oy = wm.y + dy * (wm.radius * 0.56);
+      let bestT = Math.min(wm.redirectRange || 700, 620);
+      let status = "open"; // 'open' | 'blocked' | 'target'
+
+      for (const obs of state.obstacles) {
+        if (obs.kind === "grate") continue;
+        const segs = M.rectSegments(obs.x, obs.y, obs.w, obs.h);
+        for (let s = 0; s < segs.length; s++) {
+          const e = segs[s];
+          const res = M.raySegmentIntersect(ox, oy, dx, dy, e[0], e[1], e[2], e[3], bestT);
+          if (res && res.t < bestT) {
+            if (obs.kind === "damper") {
+              const pv = E.getDamperUnitVec(obs.passDir);
+              if (dx * pv.x + dy * pv.y > 0.25) continue;
+            }
+            bestT = res.t;
+            status = "blocked";
+          }
+        }
+      }
+      for (const gate of state.gates) {
+        const segs = M.rectSegments(gate.curX, gate.curY, gate.w, gate.h);
+        for (let s = 0; s < segs.length; s++) {
+          const e = segs[s];
+          const res = M.raySegmentIntersect(ox, oy, dx, dy, e[0], e[1], e[2], e[3], bestT);
+          if (res && res.t < bestT) {
+            bestT = res.t;
+            status = "blocked";
+          }
+        }
+      }
+      for (const v of state.vanes) {
+        const ep = E.getVaneEndpoints(v);
+        const res = M.raySegmentIntersect(ox, oy, dx, dy, ep.x1, ep.y1, ep.x2, ep.y2, bestT);
+        if (res && res.t < bestT) {
+          bestT = res.t;
+          status = "target";
+        }
+      }
+      for (const other of state.windmills) {
+        if (other.id === wm.id) continue;
+        const t = M.rayCircleIntersect(ox, oy, dx, dy, other.x, other.y, other.radius * 0.9, bestT);
+        if (t !== null && t < bestT) {
+          if (other.intakeAngle !== null) {
+            const minDot = Math.cos(M.degToRad(other.intakeToleranceDeg || 38));
+            const align = dx * Math.cos(other.intakeAngle) + dy * Math.sin(other.intakeAngle);
+            status = align >= minDot ? "target" : "blocked";
+          } else {
+            status = "target";
+          }
+          bestT = t;
+        }
+      }
+      for (const orb of state.orbs) {
+        const t = M.rayCircleIntersect(ox, oy, dx, dy, orb.x, orb.y, orb.radius * 1.25, bestT);
+        if (t !== null && t < bestT) {
+          bestT = t;
+          status = "target";
+        }
+      }
+      return {
+        x1: wm.x + dx * (wm.radius + 26),
+        y1: wm.y + dy * (wm.radius + 26),
+        x2: ox + dx * bestT,
+        y2: oy + dy * bestT,
+        status,
       };
     }
 

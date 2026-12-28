@@ -33,11 +33,28 @@
 
     _bind() {
       this.canvas.addEventListener("pointerdown", (e) => this._onDown(e));
+      this.canvas.addEventListener("contextmenu", (e) => this._onContextMenu(e));
       window.addEventListener("pointermove", (e) => this._onMove(e));
       window.addEventListener("pointerup", (e) => this._onUp(e));
       window.addEventListener("pointercancel", (e) => this._onUp(e));
       this.canvas.addEventListener("wheel", (e) => this._onWheel(e), { passive: false });
       window.addEventListener("keydown", (e) => this._onKey(e));
+    }
+
+    _onContextMenu(e) {
+      e.preventDefault();
+      const state = this.cb.getState();
+      if (!state || this.cb.isOverlayOpen()) return;
+      BW.Audio.unlock();
+      const pt = this._toWorld(e);
+      const hit = this._hitTest(pt.x, pt.y, state);
+      if (hit && hit.part === "rotateWindmill") {
+        this.cb.onInteract();
+        const snapped = M.snapAngle(hit.entity.windAngle, 45);
+        hit.entity.windAngle = M.normalizeAngle(snapped - M.degToRad(45));
+        this.selected = hit.entity;
+        BW.Audio.playTick(0.92);
+      }
     }
 
     _toWorld(e) {

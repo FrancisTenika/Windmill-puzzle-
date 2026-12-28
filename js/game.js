@@ -183,6 +183,7 @@
         hints: def.hints || [],
         channels: {},
         confetti: [],
+        toasts: [],
       };
 
       this.windSolver.resetParticles();
@@ -210,6 +211,13 @@
         this.state.windmills[0].windAngle = M.degToRad(90);
         this.state.windmills[0].outSpool = 1;
         this.state.windmills[0].angularVelocity = 8.2;
+      }
+
+      // Auto-select the first rotatable windmill so beginners see the highlight,
+      // direction badge, drag handle, and aim preview immediately!
+      if (!keepTitleMode) {
+        const firstRot = this.state.windmills.find((w) => w.rotatable);
+        if (firstRot) this.input.selected = firstRot;
       }
 
       this._updateHudMeta();
@@ -419,6 +427,27 @@
         wm.angle += wm.angularVelocity * dt;
         wm.power = M.clamp(wm.angularVelocity / wm.maxAngularVelocity, 0, 1);
         wm.active = wm.power >= wm.threshold;
+        if (wm.activateFlash > 0) {
+          wm.activateFlash = Math.max(0, wm.activateFlash - dt * 1.55);
+        }
+
+        // Immediate tactile & visual feedback the moment a machine gets sufficient wind!
+        if (wm.active && !wm.wasActive) {
+          wm.activateFlash = 1.0;
+          if (this.mode === "playing") {
+            BW.Audio.playMachineActive();
+            const label = wm.isGoal ? "CHARGING!" : wm.canRedirect ? "WIND ON!" : "ACTIVE!";
+            s.toasts.push({
+              x: wm.x,
+              y: wm.y - wm.radius - 16,
+              text: label,
+              color: "#26a87b",
+              life: 1.05,
+            });
+          }
+        }
+        wm.wasActive = wm.active;
+
         if (wm.canRedirect) {
           // Only spool outgoing wind when actively receiving real upstream wind and spinning
           const targetOut = wm.receivingWind && wm.active ? 1 : 0;
@@ -595,6 +624,13 @@
         c.x += c.vx * dt;
         c.y += c.vy * dt;
         c.rot += c.vrot * dt;
+      }
+
+      for (let i = s.toasts.length - 1; i >= 0; i--) {
+        const t = s.toasts[i];
+        t.life -= dt;
+        t.y -= 34 * dt;
+        if (t.life <= 0) s.toasts.splice(i, 1);
       }
 
       // Ambient wind audio swell
