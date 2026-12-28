@@ -567,7 +567,7 @@
 
       const isFinal = this.levelIndex === BW.LEVELS.length - 1;
       this.dom.winCard.classList.toggle("final-win", isFinal);
-      this.dom.winBadge.textContent = isFinal ? "Victory — Windmaster!" : "Stage Cleared";
+      this.dom.winBadge.textContent = isFinal ? "Victory — Windmaster!" : "Level Completed";
       this.dom.winTitle.textContent = isFinal ? "All Machines Awakened" : this.state.title;
       this.dom.winTime.textContent = this.levelTime.toFixed(1) + "s";
       this.dom.winGusts.textContent = String(this.gustsUsed);
@@ -576,7 +576,7 @@
         .map((n) => `<span class="${n <= stars ? "star-on" : "star-off"}">★</span>`)
         .join("");
 
-      this.dom.btnWinNext.querySelector("span").textContent = isFinal ? "All Levels" : "Next Level";
+      this.dom.btnWinNext.querySelector("span").textContent = isFinal ? "All Levels" : "Continue";
 
       // Small celebratory beat before showing the victory card
       setTimeout(() => {
