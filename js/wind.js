@@ -51,9 +51,6 @@
         channel: kind === "wrongIntake" ? "coral" : channel,
         kind,
       });
-      if (kind === "wall" || kind === "wrongIntake") {
-        BW.Audio.playBlockedWind(kind === "wrongIntake");
-      }
     }
 
     // Emit a bundle of parallel rays from an emitter OR a redirecting windmill
@@ -440,6 +437,7 @@
               ny: hit.res.ny,
               kind: "wrongIntake",
             });
+            BW.Audio.playBlockedWind(true);
           }
           if (Math.random() < 0.24) {
             this.spawnImpact(hit.res.x, hit.res.y, hit.res.nx, hit.res.ny, channel, "wrongIntake");
@@ -471,6 +469,7 @@
               ny: hit.res.ny,
               kind: hit.kind, // 'wall' | 'gate' | 'damperBlock'
             });
+            BW.Audio.playBlockedWind(false);
           }
           if (Math.random() < 0.14) {
             this.spawnImpact(hit.res.x, hit.res.y, hit.res.nx, hit.res.ny, channel, "wall");

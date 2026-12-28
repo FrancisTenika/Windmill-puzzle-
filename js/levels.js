@@ -221,8 +221,8 @@
         { id: "e2", x: 115, y: 500, angleDeg: 0, width: 64, range: 760, strength: 1.12 },
       ],
       vanes: [
-        { id: "v1", x: 615, y: 175, angleDeg: 45, length: 118, movable: false, rotatable: false, channel: "amber" },
-        { id: "v2", x: 615, y: 500, angleDeg: -45, length: 118, movable: false, rotatable: false, channel: "emerald" },
+        { id: "v1", x: 615, y: 240, angleDeg: 45, length: 118, movable: false, rotatable: false, channel: "amber" },
+        { id: "v2", x: 615, y: 440, angleDeg: -45, length: 118, movable: false, rotatable: false, channel: "emerald" },
       ],
       windmills: [
         {
@@ -233,8 +233,8 @@
           blades: 4,
           channel: "amber",
           canRedirect: true,
-          windAngleDeg: 0, // rotate to 45° (DOWN-RIGHT) to w2
-          redirectRange: 420,
+          windAngleDeg: 0, // route right to w2 through the timed barrier gap
+          redirectRange: 500,
         },
         {
           id: "w2",
@@ -245,7 +245,7 @@
           channel: "amber",
           canRedirect: true,
           windAngleDeg: 180,
-          redirectRange: 420,
+          redirectRange: 500,
         },
         {
           id: "w3",
@@ -331,8 +331,8 @@
         { id: "sw1", x: 390, y: 335, radius: 26, initialOn: false, outputChannel: "violet", channel: "violet" },
       ],
       vanes: [
-        { id: "v1", x: 555, y: 155, angleDeg: 45, length: 126, movable: false, rotatable: false, channel: "teal" },
-        { id: "v2", x: 555, y: 520, angleDeg: -45, length: 126, movable: false, rotatable: false, channel: "amber" },
+        { id: "v1", x: 555, y: 240, angleDeg: 45, length: 126, movable: false, rotatable: false, channel: "teal" },
+        { id: "v2", x: 555, y: 440, angleDeg: -45, length: 126, movable: false, rotatable: false, channel: "amber" },
       ],
       windmills: [
         { id: "w1", x: 300, y: 155, radius: 48, blades: 5, channel: "teal", canRedirect: true, windAngleDeg: 45, redirectRange: 430 },
@@ -342,7 +342,7 @@
         { id: "w5", x: 925, y: 335, radius: 48, blades: 5, channel: "emerald", canRedirect: true, windAngleDeg: 180, redirectRange: 380 },
         {
           id: "d1", x: 735, y: 330, radius: 54, blades: 5, channel: "teal", isGoal: true,
-          threshold: 0.48, intakeDeg: 90, intakeToleranceDeg: 38, chargeTime: 1.55,
+          threshold: 0.48, intakeDeg: 180, intakeToleranceDeg: 38, chargeTime: 1.55,
         },
         {
           id: "d2", x: 925, y: 520, radius: 54, blades: 5, channel: "amber", isGoal: true,
@@ -350,18 +350,18 @@
         },
         {
           id: "d3", x: 925, y: 155, radius: 56, blades: 6, channel: "emerald", isGoal: true,
-          threshold: 0.78, intakeDeg: 180, intakeToleranceDeg: 34, chargeTime: 2.05,
+          threshold: 0.78, intakeDeg: 0, intakeToleranceDeg: 34, chargeTime: 2.05,
         },
       ],
       gates: [
-        { id: "g1", x: 820, y: 250, w: 34, h: 155, openDx: 0, openDy: -150, triggerChannel: "violet", channel: "violet" },
-        { id: "g2", x: 820, y: 405, w: 34, h: 115, openDx: 0, openDy: 115, triggerChannel: "emerald", channel: "emerald" },
+        { id: "g1", x: 820, y: 250, w: 34, h: 155, openDx: 0, openDy: -270, triggerChannel: "violet", channel: "violet" },
+        { id: "g2", x: 820, y: 405, w: 34, h: 115, openDx: 0, openDy: 145, triggerChannel: "emerald", channel: "emerald" },
       ],
       obstacles: [
         { id: "o1", kind: "wall", x: 75, y: 592, w: 1050, h: 34, style: "wood" },
-        { id: "o2", kind: "wall", x: 455, y: 250, w: 34, h: 270, style: "slate" },
+        { id: "o2", kind: "wall", x: 455, y: 250, w: 34, h: 240, style: "slate" },
         { id: "o3", kind: "wall", x: 610, y: 250, w: 34, h: 150, style: "terracotta" },
-        { id: "o4", kind: "wall", x: 610, y: 440, w: 34, h: 152, style: "slate" },
+        { id: "o4", kind: "wall", x: 610, y: 440, w: 34, h: 45, style: "slate" },
         { id: "dmp1", kind: "damper", x: 510, y: 105, w: 30, h: 100, passDir: "right" },
         { id: "grt1", kind: "grate", x: 790, y: 105, w: 24, h: 100 },
         { id: "grt2", kind: "grate", x: 790, y: 550, w: 24, h: 42 },
@@ -381,8 +381,10 @@
       ],
       hints: [
         { type: "valve", id: "sw1", x: 390, y: 335 },
-        { type: "windmill", id: "w1", x: 300, y: 155, angleDeg: 45 },
-        { type: "windmill", id: "w3", x: 300, y: 520, angleDeg: -45 },
+        { type: "windmill", id: "w1", x: 300, y: 155, angleDeg: 0 },
+        { type: "windmill", id: "w2", x: 735, y: 155, angleDeg: 0 },
+        { type: "windmill", id: "w3", x: 300, y: 520, angleDeg: 0 },
+        { type: "windmill", id: "w4", x: 735, y: 520, angleDeg: 0 },
         { type: "windmill", id: "w5", x: 925, y: 335, angleDeg: 180 },
       ],
     },
