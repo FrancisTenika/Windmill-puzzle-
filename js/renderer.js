@@ -544,10 +544,12 @@
         for (let i = 0; i < beam.segments.length; i++) {
           const seg = beam.segments[i];
           const s = Math.min(1, seg.strength);
+          const blockedEnd = beam.blocked && i === beam.segments.length - 1;
 
           // Soft wide airflow ribbon
-          ctx.strokeStyle =
-            beam.channel === "brass"
+          ctx.strokeStyle = blockedEnd
+            ? `rgba(229, 107, 79, ${(isCenter ? 0.32 : 0.2) * s + gustBoost * 0.04})`
+            : beam.channel === "brass"
               ? `rgba(42, 168, 184, ${(isCenter ? 0.14 : 0.08) * s + gustBoost * 0.06})`
               : ch.glow.replace("0.45", String(((isCenter ? 0.18 : 0.1) * s + gustBoost * 0.06).toFixed(3)));
           // Ribbon thickness scales visibly with actual wind strength
@@ -599,12 +601,12 @@
 
     drawAimPreview(ctx, wm, state, windSolver, time) {
       const prev = windSolver.computeAimPreview(wm, state);
+      const activeFlow = wm.outSpool > 0.12;
+      const channel = BW.CHANNELS[wm.channel] || BW.CHANNELS.teal;
       const color =
-        prev.status === "target"
-          ? "#26a87b"
-          : prev.status === "blocked"
-          ? "#e56b4f"
-          : "#1796a4";
+        prev.status === "blocked" ? "#e56b4f" :
+          !activeFlow ? "#82919b" :
+            prev.status === "target" ? "#26a87b" : channel.main;
 
       ctx.save();
       ctx.strokeStyle = color;
@@ -2053,6 +2055,16 @@
       ctx.globalAlpha = 1;
       for (const imp of windSolver.impacts) {
         const a = Math.max(0, imp.life / imp.maxLife);
+        if (imp.kind === "wall" || imp.kind === "wrongIntake") {
+          ctx.strokeStyle =
+            imp.kind === "wrongIntake"
+              ? `rgba(217, 56, 41, ${a * 0.8})`
+              : `rgba(229, 107, 79, ${a * 0.8})`;
+          ctx.lineWidth = 1.2 + a * 1.4;
+          ctx.beginPath();
+          ctx.arc(imp.x, imp.y, imp.r + (1 - a) * 11, 0, Math.PI * 2);
+          ctx.stroke();
+        }
         ctx.fillStyle = `rgba(255, 255, 255, ${a * 0.72})`;
         ctx.beginPath();
         ctx.arc(imp.x, imp.y, imp.r * (0.6 + (1 - a) * 1.1), 0, Math.PI * 2);

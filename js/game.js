@@ -142,6 +142,13 @@
       this.dom.btnMenu.addEventListener("click", () => this.showMainMenu());
       this.dom.btnWinMenu.addEventListener("click", () => this.showMainMenu());
 
+      document.addEventListener("click", (event) => {
+        const button = event.target instanceof Element ? event.target.closest("button") : null;
+        if (!button || button.disabled || button.id === "btn-gust" || button.id === "btn-hint") return;
+        BW.Audio.unlock();
+        BW.Audio.playButton();
+      });
+
       this.dom.btnLevels.addEventListener("click", () => this.toggleLevelsModal());
       this.dom.btnCloseLevels.addEventListener("click", () => this.closeLevelsModal());
       this.dom.overlayLevels.addEventListener("click", (e) => {
@@ -590,7 +597,7 @@
     _triggerTimeout() {
       if (this.mode !== "playing") return;
       this.mode = "timeout";
-      BW.Audio.playSwitch(false);
+      BW.Audio.playDefeat();
       BW.Audio.updateWind(0, 0);
       this.dom.winBadge.textContent = "Game Over";
       this.dom.winTitle.textContent = "Time ran out";

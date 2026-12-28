@@ -359,6 +359,58 @@ html, body {
   opacity: 0.4;
 }
 
+.wind-legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  margin-left: 3px;
+  padding-left: 11px;
+  border-left: 1px solid rgba(34, 48, 60, 0.16);
+  color: var(--ink-soft);
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.wind-key-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.path-swatch {
+  position: relative;
+  display: inline-block;
+  width: 17px;
+  height: 0;
+  border-top: 2px solid;
+}
+
+.path-swatch.active {
+  border-color: var(--teal);
+  box-shadow: 0 0 5px rgba(23, 150, 164, 0.55);
+}
+
+.path-swatch.inactive {
+  border-color: #82919b;
+  border-top-style: dashed;
+}
+
+.path-swatch.blocked {
+  border-color: var(--coral);
+  border-top-style: dashed;
+}
+
+.path-swatch.blocked::after {
+  content: "×";
+  position: absolute;
+  right: -2px;
+  top: -10px;
+  color: #d93829;
+  font-size: 12px;
+  font-style: normal;
+  line-height: 1;
+}
+
 /* Overlays */
 .overlay {
   position: fixed;
@@ -737,6 +789,7 @@ html, body {
   .obj-ring svg { width: 20px; height: 20px; }
   .levels-grid { grid-template-columns: repeat(2, 1fr); }
   .hint-chip { font-size: 11px; padding: 5px 10px; }
+  .wind-legend { display: none; }
   .pill-btn span:not(.gust-cooldown-bar) { display: none; }
   .pill-btn { padding: 0 11px; }
 }

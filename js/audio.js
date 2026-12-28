@@ -12,6 +12,8 @@
       this.windFilter = null;
       this.lastTickAt = 0;
       this.lastBounceAt = 0;
+      this.lastButtonAt = 0;
+      this.lastBlockedAt = 0;
     }
 
     unlock() {
@@ -105,6 +107,48 @@
       gain.connect(this.master);
       osc.start(t);
       osc.stop(t + 0.05);
+    }
+
+    playButton() {
+      if (!this.initialized || this.muted || !this.ctx) return;
+      const nowMs = performance.now();
+      if (nowMs - this.lastButtonAt < 35) return;
+      this.lastButtonAt = nowMs;
+
+      const t = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(780, t);
+      osc.frequency.exponentialRampToValueAtTime(560, t + 0.045);
+      gain.gain.setValueAtTime(0.001, t);
+      gain.gain.linearRampToValueAtTime(0.07, t + 0.006);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.06);
+      osc.connect(gain);
+      gain.connect(this.master);
+      osc.start(t);
+      osc.stop(t + 0.065);
+    }
+
+    playBlockedWind(wrongIntake = false) {
+      if (!this.initialized || this.muted || !this.ctx) return;
+      const nowMs = performance.now();
+      if (nowMs - this.lastBlockedAt < 140) return;
+      this.lastBlockedAt = nowMs;
+
+      const t = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(wrongIntake ? 390 : 280, t);
+      osc.frequency.exponentialRampToValueAtTime(120, t + 0.09);
+      gain.gain.setValueAtTime(0.001, t);
+      gain.gain.linearRampToValueAtTime(0.09, t + 0.012);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.11);
+      osc.connect(gain);
+      gain.connect(this.master);
+      osc.start(t);
+      osc.stop(t + 0.12);
     }
 
     playSwitch(on) {
@@ -240,6 +284,25 @@
         gain.connect(this.master);
         osc.start(t);
         osc.stop(t + 0.9);
+      });
+    }
+
+    playDefeat() {
+      if (!this.initialized || this.muted || !this.ctx) return;
+      [392, 311.13, 233.08].forEach((frequency, index) => {
+        const t = this.ctx.currentTime + index * 0.13;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = "triangle";
+        osc.frequency.setValueAtTime(frequency, t);
+        osc.frequency.exponentialRampToValueAtTime(frequency * 0.82, t + 0.28);
+        gain.gain.setValueAtTime(0.001, t);
+        gain.gain.linearRampToValueAtTime(0.13, t + 0.025);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.34);
+        osc.connect(gain);
+        gain.connect(this.master);
+        osc.start(t);
+        osc.stop(t + 0.35);
       });
     }
   }

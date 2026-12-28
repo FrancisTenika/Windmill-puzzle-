@@ -51,6 +51,9 @@
         channel: kind === "wrongIntake" ? "coral" : channel,
         kind,
       });
+      if (kind === "wall" || kind === "wrongIntake") {
+        BW.Audio.playBlockedWind(kind === "wrongIntake");
+      }
     }
 
     // Emit a bundle of parallel rays from an emitter OR a redirecting windmill
@@ -196,6 +199,7 @@
       let curStrength = strength;
       let lastVaneId = null;
       let totalLen = 0;
+      let blocked = false;
 
       const P = BW.PHYSICS;
       // Normalized ray weight so 5–7 clean rays hitting yields full 100% power
@@ -426,6 +430,7 @@
         }
 
         if (hit.kind === "wrongIntake") {
+          blocked = true;
           hit.obj.blockedWrongDir = true;
           if (isCenter) {
             this.blockedMarkers.push({
@@ -457,6 +462,7 @@
             this.spawnImpact(hit.res.x, hit.res.y, hit.res.nx, hit.res.ny, channel, "vane");
           }
         } else {
+          blocked = true;
           if (isCenter) {
             this.blockedMarkers.push({
               x: hit.res.x,
@@ -482,6 +488,7 @@
         segments,
         isCenter,
         totalLen,
+        blocked,
       };
     }
 
