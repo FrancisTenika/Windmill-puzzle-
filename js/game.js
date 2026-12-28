@@ -6,6 +6,9 @@
   const E = BW.Entities;
 
   const STORAGE_KEY = "breezeworks_progress_v1";
+  const MACHINE_SCORE = 100;
+  const LEVEL_CLEAR_BONUS = 250;
+  const POINTS_PER_REMAINING_SECOND = 10;
 
   class Game {
     constructor() {
@@ -22,6 +25,8 @@
       this.time = 0;
       this.levelTime = 0;
       this.gustsUsed = 0;
+      this.levelScore = 0;
+      this.scoredMachines = new Set();
       this.gustBoost = 0; // active burst 0..1
       this.gustCooldown = 0; // remaining cooldown seconds
       this.gustMaxCooldown = 2.0;
@@ -97,6 +102,7 @@
         winStars: document.getElementById("win-stars"),
         winTime: document.getElementById("win-time"),
         winGusts: document.getElementById("win-gusts"),
+        winScore: document.getElementById("win-score"),
         btnWinReplay: document.getElementById("btn-win-replay"),
         btnWinNext: document.getElementById("btn-win-next"),
       };
@@ -218,6 +224,8 @@
 
       this.levelTime = 0;
       this.gustsUsed = 0;
+      this.levelScore = 0;
+      this.scoredMachines.clear();
       this.gustBoost = 0;
       this.gustCooldown = 0;
       this.showHints = false;
@@ -268,6 +276,16 @@
       const container = this.dom.hudObjectives;
       container.innerHTML = "";
       this.objPips = [];
+
+      const score = document.createElement("div");
+      score.className = "obj-pip score-pip";
+      score.setAttribute("aria-label", "Current level score");
+      score.setAttribute("aria-live", "polite");
+      score.setAttribute("aria-atomic", "true");
+      score.innerHTML = `<span class="obj-label"></span>`;
+      container.appendChild(score);
+      this.scoreLabel = score.querySelector(".obj-label");
+      this._updateScoreDisplay();
 
       this.timeLimitEl = null;
       if (this.state.timeLimit) {
@@ -324,6 +342,12 @@
         p.arc.setAttribute("stroke", full ? "#26a87b" : p.color);
         p.el.classList.toggle("charged", full);
         p.label.textContent = full ? `D${p.idx} · OK` : `D${p.idx} · ${pct}%`;
+      }
+    }
+
+    _updateScoreDisplay() {
+      if (this.scoreLabel) {
+        this.scoreLabel.textContent = `SCORE · ${this.levelScore.toLocaleString()}`;
       }
     }
 
@@ -441,6 +465,12 @@
       if (this.levelTime <= par * 1.45 && this.gustsUsed <= 2) stars = 3;
       if (this.showHints) stars = Math.min(stars, 2);
 
+      const scoreTimeLimit = this.state.timeLimit || this.state.parTime;
+      const timeBonus =
+        Math.floor(Math.max(0, scoreTimeLimit - this.levelTime) * POINTS_PER_REMAINING_SECOND);
+      this.levelScore += LEVEL_CLEAR_BONUS + timeBonus;
+      this._updateScoreDisplay();
+
       const prev = this.progress[this.state.id];
       if (!prev || stars > prev.stars || (stars === prev.stars && this.levelTime < prev.time)) {
         this.progress[this.state.id] = { stars, time: this.levelTime };
@@ -453,6 +483,7 @@
       this.dom.winTitle.textContent = isFinal ? "All Machines Awakened" : this.state.title;
       this.dom.winTime.textContent = this.levelTime.toFixed(1) + "s";
       this.dom.winGusts.textContent = String(this.gustsUsed);
+      this.dom.winScore.textContent = this.levelScore.toLocaleString();
       this.dom.winStars.innerHTML = [1, 2, 3]
         .map((n) => `<span class="${n <= stars ? "star-on" : "star-off"}">★</span>`)
         .join("");
@@ -475,6 +506,7 @@
       this.dom.winTitle.textContent = this.state.title;
       this.dom.winTime.textContent = this.levelTime.toFixed(1) + "s";
       this.dom.winGusts.textContent = String(this.gustsUsed);
+      this.dom.winScore.textContent = this.levelScore.toLocaleString();
       this.dom.winStars.innerHTML = [1, 2, 3]
         .map(() => `<span class="star-off">★</span>`)
         .join("");
@@ -568,6 +600,11 @@
           }
           if (wm.charge >= 1 && !prevFull && this.mode === "playing") {
             BW.Audio.playDynamoCharged();
+            if (!this.scoredMachines.has(wm.id)) {
+              this.scoredMachines.add(wm.id);
+              this.levelScore += MACHINE_SCORE;
+              this._updateScoreDisplay();
+            }
           }
         }
       }
